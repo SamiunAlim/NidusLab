@@ -1,0 +1,124 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Machine Learning Essentials – ask the book</title>
+<style>
+  :root { --ink:#1d2330; --muted:#5d6678; --line:#dfe3ea; --accent:#2457c5; --bg:#f6f7f9; }
+  * { box-sizing: border-box; }
+  body { margin:0; font:16px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; color:var(--ink); background:var(--bg); }
+  main { max-width: 1100px; margin: 0 auto; padding: 32px 20px 60px; }
+  h1 { font-size: 1.4rem; margin: 0 0 4px; }
+  .sub { color: var(--muted); margin: 0 0 20px; }
+  form { display:flex; gap:10px; }
+  textarea { flex:1; min-height:52px; resize:vertical; padding:12px; font:inherit; border:1px solid var(--line); border-radius:8px; background:#fff; }
+  button { padding:0 22px; font:inherit; font-weight:600; color:#fff; background:var(--accent); border:0; border-radius:8px; cursor:pointer; }
+  button:disabled { opacity:.6; cursor:wait; }
+  .examples { margin:10px 0 24px; font-size:.9rem; color:var(--muted); }
+  .examples a { color:var(--accent); cursor:pointer; margin-right:14px; text-decoration:none; }
+  .result { display:grid; grid-template-columns: 1fr; gap:20px; }
+  .result.has-figure { grid-template-columns: minmax(0,1.1fr) minmax(0,1fr); }
+  .card { background:#fff; border:1px solid var(--line); border-radius:10px; padding:18px 20px; }
+  .answer { white-space: pre-wrap; margin:0 0 14px; }
+  .error { color:#a12121; }
+  .sources { display:flex; flex-wrap:wrap; gap:8px; }
+  .chip { font-size:.85rem; border:1px solid var(--line); border-radius:999px; padding:3px 10px; background:var(--bg); }
+  .chip b { font-weight:600; }
+  .none { color:var(--muted); font-size:.9rem; }
+  figure { margin:0 0 16px; }
+  figure img { width:100%; border:1px solid var(--line); border-radius:6px; background:#fff; }
+  figcaption { font-size:.85rem; color:var(--muted); margin-top:4px; }
+  .meta { font-size:.8rem; color:var(--muted); margin-top:12px; }
+  @media (max-width: 760px) { .result.has-figure { grid-template-columns: 1fr; } form { flex-direction:column; } button { padding:12px; } }
+</style>
+</head>
+<body>
+<main>
+  <h1>Ask <em>Machine Learning Essentials</em></h1>
+  <p class="sub">Answers come only from the book, with the section, PDF page and table/figure used.</p>
+
+  <form id="f">
+    <textarea id="q" maxlength="1000" placeholder="e.g. Which algorithms are slow to scale to big data?" required></textarea>
+    <button id="go" type="submit">Ask</button>
+  </form>
+  <div class="examples">Try:
+    <a>Which algorithms are slow to scale to big data?</a>
+    <a>Loan tree: income above 40k, debt ratio 0.5. Approve?</a>
+    <a>House-price model: 70 m², 5 years old. Price?</a>
+    <a>Does ridge regression set weights to exactly zero?</a>
+  </div>
+
+  <div id="out" class="result" hidden>
+    <div class="card">
+      <p id="answer" class="answer"></p>
+      <div id="sources" class="sources"></div>
+      <div id="meta" class="meta"></div>
+    </div>
+    <div id="figs"></div>
+  </div>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+
+// "Figure 7.1.1" -> "/figures/figure_7_1_1.png" (same rule as scripts/crop_figures.py)
+const figureUrl = label => "/figures/" + label.toLowerCase().replace(/[ .]/g, "_") + ".png";
+
+function render(data, ms) {
+  $("answer").className = "answer";
+  $("answer").textContent = data.answer;
+  const src = $("sources"); src.innerHTML = "";
+  if (!data.sources.length) src.innerHTML = '<span class="none">No sources: the book does not cover this.</span>';
+  for (const s of data.sources) {
+    const c = document.createElement("span"); c.className = "chip";
+    c.innerHTML = `<b></b> · p. ${s.page} · ${s.type}`;
+    c.querySelector("b").textContent = s.label || s.section;
+    c.title = s.section; src.appendChild(c);
+  }
+  const figs = $("figs"); figs.innerHTML = "";
+  const figures = data.sources.filter(s => s.type === "figure" && s.label);
+  for (const s of figures) {
+    const f = document.createElement("figure");
+    f.innerHTML = `<img alt=""><figcaption></figcaption>`;
+    f.querySelector("img").src = figureUrl(s.label);
+    f.querySelector("img").alt = s.label;
+    f.querySelector("figcaption").textContent = `${s.label} — ${s.section}, PDF page ${s.page}`;
+    figs.appendChild(f);
+  }
+  $("out").classList.toggle("has-figure", figures.length > 0);
+  $("meta").textContent = `Answered in ${(ms / 1000).toFixed(1)} s`;
+  $("out").hidden = false;
+}
+
+function showError(msg) {
+  $("answer").className = "answer error"; $("answer").textContent = msg;
+  $("sources").innerHTML = ""; $("figs").innerHTML = ""; $("meta").textContent = "";
+  $("out").classList.remove("has-figure"); $("out").hidden = false;
+}
+
+$("f").addEventListener("submit", async e => {
+  e.preventDefault();
+  const question = $("q").value;
+  $("go").disabled = true; $("go").textContent = "Thinking…";
+  const t = performance.now();
+  try {
+    const r = await fetch("/ask", { method: "POST", headers: { "Content-Type": "application/json" },
+                                    body: JSON.stringify({ question }) });
+    const data = await r.json();
+    if (!r.ok) showError(`Error ${r.status}: ${data.detail}`);
+    else render(data, performance.now() - t);
+  } catch (err) {
+    showError("Could not reach the server: " + err);
+  } finally {
+    $("go").disabled = false; $("go").textContent = "Ask";
+  }
+});
+
+$("q").addEventListener("keydown", e => {
+  if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); $("f").requestSubmit(); }
+});
+document.querySelectorAll(".examples a").forEach(a =>
+  a.addEventListener("click", () => { $("q").value = a.textContent; $("f").requestSubmit(); }));
+</script>
+</body>
+</html>
