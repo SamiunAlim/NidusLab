@@ -1,0 +1,14 @@
+fastapi
+uvicorn[standard]
+pydantic
+pdfplumber
+pypdfium2
+Pillow
+numpy
+scikit-learn
+sentence-transformers
+faiss-cpu
+requests
+python-dotenv
+pytest
+httpx

@@ -569,8 +569,8 @@ def _sections_from_labels(elements: list[Element]) -> None:
 
 def save_elements(elements: list[Element], path: str | Path) -> None:
     Path(path).parent.mkdir(parents=True, exist_ok=True)
-    Path(path).write_text(json.dumps([asdict(e) for e in elements], indent=1, ensure_ascii=False))
+    Path(path).write_text(json.dumps([asdict(e) for e in elements], indent=1, ensure_ascii=False), encoding="utf-8")
 
 
 def load_elements(path: str | Path) -> list[Element]:
-    return [Element(**d) for d in json.loads(Path(path).read_text())]
+    return [Element(**d) for d in json.loads(Path(path).read_text(encoding="utf-8"))]
