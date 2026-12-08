@@ -1,0 +1,135 @@
+"""Step 5a - Minimal LLM client (plain REST with `requests`, no SDK).
+
+Provider is chosen with the environment variable LLM_PROVIDER:
+  groq   (default) OpenAI-compatible chat API, model GROQ_MODEL
+  gemini           Google generateContent API, model GEMINI_MODEL
+Both are asked for JSON output at temperature 0. Keys come only from the
+environment (.env); they are never logged or put into error messages.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import time
+
+import requests
+
+import app.config  # noqa: F401  (loads .env into the environment)
+
+TIMEOUT = 45        # seconds per HTTP call
+RETRY_WAIT = 2.0    # seconds before the single retry
+MAX_RATE_LIMIT_WAIT = 30.0
+
+GROQ_URL = "https://api.groq.com/openai/v1/chat/completions"
+GEMINI_URL = "https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
+
+
+class LLMError(Exception):
+    """The language model could not be reached or gave no usable answer."""
+
+
+class LLMBadOutput(LLMError):
+    """The model answered, but not with valid JSON."""
+
+
+def provider() -> str:
+    return os.getenv("LLM_PROVIDER", "groq").strip().lower()
+
+
+def model_name() -> str:
+    if provider() == "gemini":
+        return os.getenv("GEMINI_MODEL", "gemini-2.5-flash")
+    return os.getenv("GROQ_MODEL", "openai/gpt-oss-120b")
+
+
+def is_configured() -> bool:
+    key = "GEMINI_API_KEY" if provider() == "gemini" else "GROQ_API_KEY"
+    return provider() in ("groq", "gemini") and bool(os.getenv(key, "").strip())
+
+
+def _api_key(name: str) -> str:
+    key = os.getenv(name, "").strip()
+    if not key:
+        raise LLMError(f"{name} is not set (copy .env.example to .env and add your key)")
+    return key
+
+
+def _wait_seconds(response) -> float:
+    """How long to wait before retrying: the server's retry-after for 429, else RETRY_WAIT."""
+    if response is not None and response.status_code == 429:
+        try:
+            return min(float(response.headers.get("retry-after", RETRY_WAIT)), MAX_RATE_LIMIT_WAIT)
+        except ValueError:
+            return MAX_RATE_LIMIT_WAIT
+    return RETRY_WAIT
+
+
+def _post(url: str, headers: dict, body: dict) -> dict:
+    """POST with a timeout and one retry on network errors, 429 (rate limit) and 5xx.
+
+    Free tiers have a tokens-per-minute limit (Groq: 8000; one question uses
+    ~1500), so on 429 we wait as long as the server asks (max 30 s) and retry.
+    """
+    last = ""
+    for attempt in range(2):
+        r = None
+        try:
+            r = requests.post(url, headers=headers, json=body, timeout=TIMEOUT)
+        except requests.RequestException as exc:
+            last = f"network error: {type(exc).__name__}"
+        else:
+            if r.status_code == 200:
+                return r.json()
+            last = f"HTTP {r.status_code}: {r.text[:200]}"
+            if r.status_code not in (429, 500, 502, 503, 504):
+                break  # e.g. 401 bad key, 400 bad request: retrying will not help
+        if attempt == 0:
+            time.sleep(_wait_seconds(r))
+    raise LLMError(f"{provider()} request failed ({last})")
+
+
+def _call_groq(system: str, user: str) -> str:
+    body = {
+        "model": model_name(),
+        "temperature": 0,
+        "response_format": {"type": "json_object"},
+        "messages": [{"role": "system", "content": system}, {"role": "user", "content": user}],
+    }
+    headers = {"Authorization": f"Bearer {_api_key('GROQ_API_KEY')}"}
+    data = _post(GROQ_URL, headers, body)
+    try:
+        return data["choices"][0]["message"]["content"]
+    except (KeyError, IndexError, TypeError):
+        raise LLMError("groq returned an unexpected response shape")
+
+
+def _call_gemini(system: str, user: str) -> str:
+    body = {
+        "systemInstruction": {"parts": [{"text": system}]},
+        "contents": [{"role": "user", "parts": [{"text": user}]}],
+        "generationConfig": {"temperature": 0, "responseMimeType": "application/json"},
+    }
+    headers = {"x-goog-api-key": _api_key("GEMINI_API_KEY")}
+    data = _post(GEMINI_URL.format(model=model_name()), headers, body)
+    try:
+        return data["candidates"][0]["content"]["parts"][0]["text"]
+    except (KeyError, IndexError, TypeError):
+        raise LLMError("gemini returned no text (possibly blocked or empty)")
+
+
+def chat_json(system: str, user: str) -> dict:
+    """Send one system + user message, return the model's JSON object."""
+    if provider() == "gemini":
+        raw = _call_gemini(system, user)
+    elif provider() == "groq":
+        raw = _call_groq(system, user)
+    else:
+        raise LLMError(f"unknown LLM_PROVIDER '{provider()}' (use groq or gemini)")
+    try:
+        data = json.loads(raw)
+    except json.JSONDecodeError:
+        raise LLMBadOutput("the model did not return valid JSON")
+    if not isinstance(data, dict):
+        raise LLMBadOutput("the model returned JSON that is not an object")
+    return data
