@@ -4,10 +4,12 @@ Flow:
   1. hybrid retrieval (top 6 chunks)
   2. cheap gate: if even the best chunk is far from the question
      (dense cosine < GATE_THRESHOLD), answer "I don't know" without an LLM call
-  3. LLM call with the numbered chunks; it must return JSON
+  3. calculator (app/calculator.py): if the question has numbers and needs a
+     book formula, compute it in Python and pass a CALCULATION RESULT block
+  4. LLM call with the numbered chunks; it must return JSON
      {"status": "answered" | "not_in_book" | "false_premise",
       "answer": "...", "used_chunk_ids": ["c12", ...]}
-  4. sources are built from OUR chunk metadata for used_chunk_ids, never from
+  5. sources are built from OUR chunk metadata for used_chunk_ids, never from
      text the model writes, so section / page / label are always correct.
 
 Gate threshold (measured with scripts/check_retrieval.py on eval/questions.json):
@@ -22,6 +24,7 @@ import os
 import re
 from typing import Callable
 
+from app.calculator import maybe_calculate
 from app.chunking import Chunk
 from app.llm import LLMBadOutput, LLMError, chat_json
 from app.retriever import Hit
@@ -38,7 +41,7 @@ Rules:
 2. If the context does not contain the answer, return status "not_in_book" (empty used_chunk_ids). A topic that is only mentioned by name, without the asked detail, is not_in_book.
 3. If the question assumes something that the context contradicts (a false premise), return status "false_premise": say clearly that the premise is wrong and state what the book actually says.
 4. Tables are given as Markdown plus one sentence per row: read the right row and column. Figures are given as a description of what is drawn: reason from it step by step. For a decision tree, write the path in the answer: each test, the example's value, which branch it takes, then the final leaf (e.g. "feature A = 7 > 5 -> right branch; feature B = no -> leaf X").
-5. If a CALCULATION RESULT block is given, it was computed exactly in Python with the book's formula. Quote its numbers and working; do not recompute or change them.
+5. If a CALCULATION RESULT block is given, it was computed exactly in Python with the book's formula. State its final result in 1-2 sentences, quoting the numbers exactly; do not recompute or change them, and do not repeat the working (it is shown to the user automatically). The formula's source is added automatically, so in used_chunk_ids list only chunks that state this same formula, model or worked example; an empty list is fine.
 6. Be concise: 1-5 sentences, or a short list. Never give a bare one-word answer: always add the evidence from the book (the tree path, the table row and value, or the stated fact). If the question compares options, say what the book says about each. Mention the table or figure number when you use one.
 7. used_chunk_ids: the ids of ONLY the chunks you actually used (e.g. ["c12"]). Never write chunk ids in the answer text itself.
 
@@ -95,7 +98,7 @@ def clean_answer(text: str) -> str:
     return re.sub(r"[ \t]{2,}", " ", text).strip()
 
 
-def _check_reply(data: dict, allowed_ids: set[str]) -> str | None:
+def _check_reply(data: dict, allowed_ids: set[str], ids_required: bool = True) -> str | None:
     """Return a problem description, or None if the reply is usable."""
     if data.get("status") not in STATUSES:
         return f"status must be one of {sorted(STATUSES)}"
@@ -108,7 +111,7 @@ def _check_reply(data: dict, allowed_ids: set[str]) -> str | None:
     unknown = [i for i in ids if i not in allowed_ids]
     if unknown:
         return f"used_chunk_ids {unknown} are not in the context; use only ids shown in the context"
-    if data["status"] != "not_in_book" and not ids:
+    if ids_required and data["status"] != "not_in_book" and not ids:
         return "used_chunk_ids must name the chunks you used"
     return None
 
@@ -127,7 +130,7 @@ def ask_llm(question: str, hits: list[Hit], calculation: str | None = None,
         except LLMBadOutput as exc:
             data, problem = None, str(exc)
             continue
-        problem = _check_reply(data, allowed)
+        problem = _check_reply(data, allowed, ids_required=calculation is None)
         if problem is None:
             return data
     if data is None:
@@ -136,30 +139,42 @@ def ask_llm(question: str, hits: list[Hit], calculation: str | None = None,
     status = data.get("status") if data.get("status") in STATUSES else "answered"
     ids = [i for i in data.get("used_chunk_ids", []) or [] if i in allowed] if isinstance(
         data.get("used_chunk_ids"), list) else []
-    if status != "not_in_book" and not ids:
+    if status != "not_in_book" and not ids and calculation is None:
         ids = [hits[0].chunk.id]  # fall back to the best retrieved chunk
     return {"status": status, "answer": str(data.get("answer") or ""), "used_chunk_ids": ids}
 
 
-def answer_question(question: str, retriever, llm: Callable[[str, str], dict] = chat_json,
-                    calculation: str | None = None, extra_sources: list[dict] | None = None) -> dict:
-    """Full pipeline for one question. Returns {answer, sources, status, best_dense, used_chunk_ids}.
+def answer_question(question: str, retriever, llm: Callable[[str, str], dict] = chat_json) -> dict:
+    """Full pipeline for one question.
 
-    Raises LLMError if the language model fails.
+    Returns {answer, sources, status, best_dense, used_chunk_ids, gated, calculation}.
+    Raises LLMError (LLMRateLimited when rate-limited) if the language model fails.
     """
     result = retriever.search(question)
-    base = {"best_dense": round(result.best_dense, 3)}
-    if result.best_dense < GATE_THRESHOLD and not calculation:
+    base = {"best_dense": round(result.best_dense, 3), "calculation": None}
+    if result.best_dense < GATE_THRESHOLD:
         return {**base, "status": "not_in_book", "answer": IDK_ANSWER, "sources": [],
                 "used_chunk_ids": [], "gated": True}
 
-    reply = ask_llm(question, result.hits, calculation, llm)
+    calc = maybe_calculate(question, llm)
+    reply = ask_llm(question, result.hits, calc.block() if calc else None, llm)
     if reply["status"] == "not_in_book":
         return {**base, "status": "not_in_book", "answer": IDK_ANSWER, "sources": [],
                 "used_chunk_ids": [], "gated": False}
 
     by_id = {h.chunk.id: h.chunk for h in result.hits}
     used = [by_id[i] for i in reply["used_chunk_ids"]]
-    sources = dedupe_sources((extra_sources or []) + [source_of(c) for c in used])
-    return {**base, "status": reply["status"], "answer": clean_answer(reply["answer"]), "sources": sources,
+    answer = clean_answer(reply["answer"])
+    extra = []
+    if calc:
+        # The working shown to the user is always the one Python computed.
+        answer += f"\n\nWorking (computed in Python with the book's formula):\n{calc.working}"
+        extra = calc.sources
+        # The LLM tends to add loosely related chunks here ("gradient boosting"
+        # for a gradient-descent step); keep only chunks on the formula's page.
+        formula_pages = {s["page"] for s in calc.sources}
+        used = [c for c in used if c.page in formula_pages]
+        base["calculation"] = {"tool": calc.tool, "args": calc.args, "result": calc.result}
+    sources = dedupe_sources(extra + [source_of(c) for c in used])
+    return {**base, "status": reply["status"], "answer": answer, "sources": sources,
             "used_chunk_ids": reply["used_chunk_ids"], "gated": False}

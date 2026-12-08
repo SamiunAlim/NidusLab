@@ -18,8 +18,10 @@ import requests
 import app.config  # noqa: F401  (loads .env into the environment)
 
 TIMEOUT = 45        # seconds per HTTP call
-RETRY_WAIT = 2.0    # seconds before the single retry
-MAX_RATE_LIMIT_WAIT = 30.0
+RETRY_WAIT = 2.0        # default seconds before a retry
+MAX_RETRIES = 2         # retries after the first attempt
+MAX_TOTAL_WAIT = 20.0   # never wait more than this in total across retries
+RATE_LIMIT_MESSAGE = "The language model is busy (rate limit), please retry in a minute."
 
 GROQ_URL = "https://api.groq.com/openai/v1/chat/completions"
 GEMINI_URL = "https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
@@ -31,6 +33,10 @@ class LLMError(Exception):
 
 class LLMBadOutput(LLMError):
     """The model answered, but not with valid JSON."""
+
+
+class LLMRateLimited(LLMError):
+    """Still rate-limited (HTTP 429) after the retries; the API answers 503."""
 
 
 def provider() -> str:
@@ -56,36 +62,46 @@ def _api_key(name: str) -> str:
 
 
 def _wait_seconds(response) -> float:
-    """How long to wait before retrying: the server's retry-after for 429, else RETRY_WAIT."""
+    """How long the server asks us to wait: retry-after for 429, else RETRY_WAIT."""
     if response is not None and response.status_code == 429:
         try:
-            return min(float(response.headers.get("retry-after", RETRY_WAIT)), MAX_RATE_LIMIT_WAIT)
+            return float(response.headers.get("retry-after", RETRY_WAIT))
         except ValueError:
-            return MAX_RATE_LIMIT_WAIT
+            return RETRY_WAIT
     return RETRY_WAIT
 
 
 def _post(url: str, headers: dict, body: dict) -> dict:
-    """POST with a timeout and one retry on network errors, 429 (rate limit) and 5xx.
+    """POST with a timeout; retry at most MAX_RETRIES times on network errors,
+    429 (rate limit) and 5xx, waiting at most MAX_TOTAL_WAIT seconds in total.
 
     Free tiers have a tokens-per-minute limit (Groq: 8000; one question uses
-    ~1500), so on 429 we wait as long as the server asks (max 30 s) and retry.
+    ~1500). If we are still rate-limited after the retries, LLMRateLimited is
+    raised so the API can answer 503 "busy, retry in a minute" quickly instead
+    of making the user wait.
     """
-    last = ""
-    for attempt in range(2):
+    last, waited, rate_limited = "", 0.0, False
+    for attempt in range(MAX_RETRIES + 1):
         r = None
         try:
             r = requests.post(url, headers=headers, json=body, timeout=TIMEOUT)
         except requests.RequestException as exc:
-            last = f"network error: {type(exc).__name__}"
+            last, rate_limited = f"network error: {type(exc).__name__}", False
         else:
             if r.status_code == 200:
                 return r.json()
-            last = f"HTTP {r.status_code}: {r.text[:200]}"
+            last, rate_limited = f"HTTP {r.status_code}: {r.text[:200]}", r.status_code == 429
             if r.status_code not in (429, 500, 502, 503, 504):
                 break  # e.g. 401 bad key, 400 bad request: retrying will not help
-        if attempt == 0:
-            time.sleep(_wait_seconds(r))
+        if attempt == MAX_RETRIES:
+            break
+        if rate_limited and waited >= MAX_TOTAL_WAIT:
+            break  # wait budget used up
+        wait = max(0.0, min(_wait_seconds(r), MAX_TOTAL_WAIT - waited))
+        time.sleep(wait)
+        waited += wait
+    if rate_limited:
+        raise LLMRateLimited(RATE_LIMIT_MESSAGE)
     raise LLMError(f"{provider()} request failed ({last})")
 
 

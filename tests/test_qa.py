@@ -112,7 +112,7 @@ def test_groq_request_and_parse(monkeypatch):
     assert seen["body"]["temperature"] == 0 and seen["auth"] == "Bearer test-key"
 
 
-def test_server_error_is_retried_once_then_raises(monkeypatch):
+def test_network_error_is_retried_twice_then_raises(monkeypatch):
     monkeypatch.setenv("LLM_PROVIDER", "groq")
     monkeypatch.setenv("GROQ_API_KEY", "test-key")
     monkeypatch.setattr(llm_mod, "RETRY_WAIT", 0)
@@ -125,7 +125,37 @@ def test_server_error_is_retried_once_then_raises(monkeypatch):
     monkeypatch.setattr(llm_mod.requests, "post", fake_post)
     with pytest.raises(LLMError) as err:
         llm_mod.chat_json("sys", "user")
-    assert len(calls) == 2 and "test-key" not in str(err.value)
+    assert len(calls) == 3 and "test-key" not in str(err.value)
+    assert not isinstance(err.value, llm_mod.LLMRateLimited)
+
+
+def test_rate_limit_waits_at_most_20s_then_raises_rate_limited(monkeypatch):
+    monkeypatch.setenv("LLM_PROVIDER", "groq")
+    monkeypatch.setenv("GROQ_API_KEY", "test-key")
+    sleeps, calls = [], []
+    monkeypatch.setattr(llm_mod.time, "sleep", sleeps.append)
+
+    def fake_post(*a, **k):
+        calls.append(1)
+        r = FakeResponse(429, text="rate limit")
+        r.headers = {"retry-after": "15"}
+        return r
+
+    monkeypatch.setattr(llm_mod.requests, "post", fake_post)
+    with pytest.raises(llm_mod.LLMRateLimited, match="busy"):
+        llm_mod.chat_json("sys", "user")
+    assert len(calls) == 3 and sleeps == [15.0, 5.0] and sum(sleeps) <= 20
+
+
+def test_rate_limit_then_success(monkeypatch):
+    monkeypatch.setenv("LLM_PROVIDER", "groq")
+    monkeypatch.setenv("GROQ_API_KEY", "test-key")
+    monkeypatch.setattr(llm_mod.time, "sleep", lambda s: None)
+    replies = [FakeResponse(429, text="rate limit"),
+               FakeResponse(200, {"choices": [{"message": {"content": '{"ok": true}'}}]})]
+    replies[0].headers = {"retry-after": "3"}
+    monkeypatch.setattr(llm_mod.requests, "post", lambda *a, **k: replies.pop(0))
+    assert llm_mod.chat_json("sys", "user") == {"ok": True}
 
 
 def test_missing_key_raises(monkeypatch):
@@ -159,3 +189,28 @@ def test_gemini_request_and_parse(monkeypatch):
 def test_clean_answer_removes_chunk_ids(raw, clean):
     from app.qa import clean_answer
     assert clean_answer(raw) == clean
+
+
+def test_calculation_is_done_in_python_and_cited():
+    calc_chunk = Chunk(id="c52", text="Worked Example: Reading a fitted model ...", type="text",
+                       section="3.2 Fitting by Least Squares", page=16)
+    llm = FakeLLM({"tool": "house_price", "args": {"area_m2": 70, "age_years": 5}},
+                  {"status": "answered", "answer": "The price is about $179,500.", "used_chunk_ids": ["c52"]})
+    out = answer_question("House-price model: 70 m², 5 years old. Price?",
+                          FakeRetriever(chunks=(calc_chunk,)), llm)
+    assert "CALCULATION RESULT" in llm.calls[1] and "179.5" in llm.calls[1]
+    assert "40 + 2.1 × 70 − 1.5 × 5" in out["answer"]          # Python working appended
+    assert out["sources"][0] == {"section": "3.2 Fitting by Least Squares", "page": 16,
+                                 "type": "formula", "label": ""}
+
+
+def test_calculation_drops_unrelated_llm_sources():
+    gd = Chunk(id="c39", text="Definition 2.3.2 (Gradient descent) ...", type="formula",
+               section="2.3 Optimisation", page=13)
+    boost = Chunk(id="c143", text="Definition 7.2.2 (Gradient boosting) ...", type="text",
+                  section="7.2 Ensemble Methods", page=35)
+    llm = FakeLLM({"tool": "gradient_descent_step", "args": {"weight": 1, "learning_rate": 0.1, "gradient": 4}},
+                  {"status": "answered", "answer": "0.6", "used_chunk_ids": ["c39", "c143"]})
+    out = answer_question("weight 1.0, learning rate 0.1, gradient 4: new weight?",
+                          FakeRetriever(chunks=(gd, boost)), llm)
+    assert [s["page"] for s in out["sources"]] == [13]
