@@ -214,3 +214,13 @@ def test_calculation_drops_unrelated_llm_sources():
     out = answer_question("weight 1.0, learning rate 0.1, gradient 4: new weight?",
                           FakeRetriever(chunks=(gd, boost)), llm)
     assert [s["page"] for s in out["sources"]] == [13]
+
+
+@pytest.mark.parametrize("detail,daily", [
+    ('HTTP 429: {"error":{"message":"Rate limit reached ... on tokens per day (TPD): Limit 200000"}}', True),
+    ('HTTP 429: {"error":{"code":429,"details":[{"quotaId":"GenerateRequestsPerDayPerProjectPerModel-FreeTier"}]}}', True),
+    ('HTTP 429: {"error":{"message":"Rate limit reached ... on tokens per minute (TPM): Limit 8000"}}', False),
+    ('HTTP 429: {"error":{"details":[{"quotaId":"GenerateRequestsPerMinutePerProjectPerModel-FreeTier"}]}}', False),
+])
+def test_daily_limit_detection_groq_and_gemini(detail, daily):
+    assert llm_mod.LLMRateLimited("busy", detail=detail).is_daily_limit is daily

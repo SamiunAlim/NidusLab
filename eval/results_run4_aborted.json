@@ -1,0 +1,32 @@
+[
+  {
+    "id": 1,
+    "category": "text",
+    "mr_x": false,
+    "question": "What is data leakage?",
+    "expected": "Information not available at prediction time (e.g. from evaluation data) gets into training; makes the model look better than it is; e.g. scaling on the full dataset before splitting (5.1, p.24)",
+    "expected_status": "answered",
+    "status": "answered",
+    "answer": "Data leakage occurs when information that would not be available at prediction time—or information from the evaluation data—gets into the training process, making a model appear far better than it truly is. (See Definition 5.1.2.)",
+    "sources": [
+      {
+        "section": "5.1 Splitting the Data",
+        "page": 24,
+        "type": "text",
+        "label": ""
+      }
+    ],
+    "best_dense": 0.854,
+    "gated": false,
+    "calculation": null,
+    "error": null,
+    "status_ok": true,
+    "keywords_missing": [],
+    "sources_ok": true,
+    "passed": true,
+    "seconds": 2.63,
+    "rate_limit_waits": 0,
+    "llm_calls": 1,
+    "tokens": 1577
+  }
+]

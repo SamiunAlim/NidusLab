@@ -1,0 +1,25 @@
+{
+  "_about": "Held-out yes/no questions, not in questions.json and not used to write any prompt rule. Used to check that prompt changes for test question 7 generalise. For 'no' answers both statuses are accepted (answered or false_premise). Checks were fixed before the final run.",
+  "questions": [
+    {"id": 101, "category": "heldout", "question": "Does k-means give each example a probability of belonging to each cluster?",
+     "status": ["answered", "false_premise"], "keywords": [["no"], ["hard", "exactly one"]],
+     "expected_sources": [{"page": 43}, {"page": 44}],
+     "expected": "No: k-means makes hard assignments (each example in exactly one cluster); mixture models give soft assignments (9.1-9.2, p.43-44)"},
+    {"id": 102, "category": "heldout", "question": "Does bagging mainly reduce bias?",
+     "status": ["answered", "false_premise"], "keywords": [["no"], ["variance"], ["boosting"]],
+     "expected_sources": [{"page": 35, "label": "Table 7.2.1"}],
+     "expected": "No: bagging mainly reduces variance; boosting mainly reduces bias (Table 7.2.1, p.35)"},
+    {"id": 103, "category": "heldout", "question": "Does lasso set some weights to exactly zero?",
+     "status": "answered", "keywords": [["yes"], ["zero"]],
+     "expected_sources": [{"page": 18}],
+     "expected": "Yes: lasso drives many weights to exactly zero (3.5, Table 3.5.1, p.18)"},
+    {"id": 104, "category": "heldout", "question": "Is accuracy a good measure on imbalanced data?",
+     "status": ["answered", "false_premise"], "keywords": [["no", "not a good", "mislead"]],
+     "expected_sources": [{"page": 25}, {"page": 26}],
+     "expected": "No: accuracy is misleading when one class is much more common; use precision and recall (5.3, p.25-26)"},
+    {"id": 105, "category": "heldout", "question": "Does a decision tree need feature scaling?",
+     "status": ["answered", "false_premise"], "keywords": [["no", "does not", "doesn't"]],
+     "expected_sources": [{"page": 47, "label": "Table A.1.1"}],
+     "expected": "No (Table A.1.1, p.47)"}
+  ]
+}

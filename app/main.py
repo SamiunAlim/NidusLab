@@ -115,7 +115,7 @@ def ask(req: AskRequest, request: Request) -> AskResponse:
     try:
         out = answer_question(req.question, state.retriever, llm=state.llm)
     except LLMRateLimited as exc:
-        log.warning("LLM rate-limited: %s", exc)
+        log.warning("LLM rate-limited: %s", getattr(exc, "detail", "") or exc)
         raise HTTPException(503, str(exc))
     except LLMError as exc:
         log.warning("LLM error (502): %s", exc)  # shows the reason in the server terminal
