@@ -224,3 +224,130 @@ def test_calculation_drops_unrelated_llm_sources():
 ])
 def test_daily_limit_detection_groq_and_gemini(detail, daily):
     assert llm_mod.LLMRateLimited("busy", detail=detail).is_daily_limit is daily
+
+
+# -------------------------------------- bugs found by manual testing on localhost
+
+HOUSE = Chunk(id="c52", text="Worked Example: Reading a fitted model ... intercept of 40 ...", type="text",
+              section="3.2 Fitting by Least Squares", page=16)
+R2_WITH_EXERCISES = Chunk(id="c67", text="Coefficient of determination. R2 is ...\n\nExercises\n\n3.1 Using the house-price "
+                          "model above, predict the price of a 70 m2 house aged 5 years.", type="text",
+                          section="3.6 Measuring Regression Quality", page=19)
+ONLY_EXERCISES = Chunk(id="c25", text="Exercises\n\n1.1 For each problem ...", type="text",
+                       section="1.6 Parameters and Hyperparameters", page=9)
+
+
+def test_missing_input_is_answered_without_the_answer_llm():
+    llm = FakeLLM({"tool": "house_price", "args": {"area_m2": 70, "age_years": None}})
+    out = answer_question("House-price model:70m^2", FakeRetriever(chunks=(HOUSE, R2_WITH_EXERCISES)), llm)
+    assert len(llm.calls) == 1 and out["calculation"] is None
+    assert "You gave the area (70 m²) but not the age." in out["answer"] and "179" not in out["answer"]
+    assert [(s["section"], s["page"]) for s in out["sources"]] == [("3.2 Fitting by Least Squares", 16)]
+
+
+def test_exercises_are_not_shown_to_the_llm():
+    llm = FakeLLM({"status": "answered", "answer": "ok", "used_chunk_ids": ["c52"]})
+    answer_question("What does the house-price model say?",
+                    FakeRetriever(chunks=(HOUSE, R2_WITH_EXERCISES, ONLY_EXERCISES)), llm)
+    assert "R2 is" in llm.calls[0] and "70 m2 house aged 5" not in llm.calls[0] and "c25" not in llm.calls[0]
+
+
+def test_exercises_are_shown_if_the_question_is_about_one():
+    llm = FakeLLM({"tool": None}, {"status": "answered", "answer": "ok", "used_chunk_ids": ["c67"]})
+    answer_question("What does exercise 3.1 ask about 1 house?", FakeRetriever(chunks=(HOUSE, R2_WITH_EXERCISES)), llm)
+    assert "70 m2 house aged 5" in llm.calls[1]
+
+
+def test_unknown_table_label_triggers_one_retry():
+    llm = FakeLLM({"status": "answered", "answer": "The model from Table 7.1 rejects.", "used_chunk_ids": ["c134"]},
+                  {"status": "answered", "answer": "The tree in Figure 7.1.1 rejects.", "used_chunk_ids": ["c134"]})
+    out = answer_question("Loan tree?", FakeRetriever(), llm)
+    assert len(llm.calls) == 2 and "Table 7.1" in llm.calls[1]
+    assert out["answer"] == "The tree in Figure 7.1.1 rejects."
+
+
+def test_unknown_table_label_twice_is_removed():
+    bad = {"status": "answered", "answer": "The model from Table 7.1 rejects.", "used_chunk_ids": ["c134"]}
+    out = answer_question("Loan tree?", FakeRetriever(), FakeLLM(bad, dict(bad)))
+    assert out["answer"] == "The model rejects." and out["sources"][0]["label"] == "Figure 7.1.1"
+
+
+def test_false_premise_may_repeat_a_label_from_the_question():
+    llm = FakeLLM({"status": "false_premise", "answer": "The book has no Table 9.9.9.", "used_chunk_ids": ["c134"]})
+    assert answer_question("What is in Table 9.9.9?", FakeRetriever(), llm)["answer"] == "The book has no Table 9.9.9."
+
+
+def test_label_named_in_a_chunk_text_is_allowed():
+    text = Chunk(id="c1", text="The loss curves (see Figure 5.5.1) ...", type="text", section="5.5", page=27)
+    llm = FakeLLM({"status": "answered", "answer": "See Figure 5.5.1.", "used_chunk_ids": ["c1"]})
+    assert answer_question("Loss?", FakeRetriever(chunks=(text,)), llm)["answer"] == "See Figure 5.5.1."
+
+
+def test_calculation_sources_need_the_formulas_section_not_only_its_page():
+    other = Chunk(id="c54", text="Basis functions ...", type="text", section="3.3 Flexibility", page=16)
+    llm = FakeLLM({"tool": "house_price", "args": {"area_m2": 80, "age_years": 6}},
+                  {"status": "answered", "answer": "199 thousand dollars", "used_chunk_ids": ["c52", "c54", "c67"]})
+    out = answer_question("6 years old, 80 m² house price?",
+                          FakeRetriever(chunks=(HOUSE, other, R2_WITH_EXERCISES)), llm)
+    assert "= 199 thousand dollars" in out["answer"]
+    assert {s["section"] for s in out["sources"]} == {"3.2 Fitting by Least Squares"}
+
+
+BLOCKED = {"promptFeedback": {"blockReason": "PROHIBITED_CONTENT"}, "usageMetadata": {"promptTokenCount": 568}}
+CUT_OFF = {"candidates": [{"content": {"role": "model"}, "finishReason": "MAX_TOKENS"}],
+           "usageMetadata": {"thoughtsTokenCount": 8192}}
+GOOD = {"candidates": [{"content": {"parts": [{"text": "thinking", "thought": True}, {"text": '{"a": 1}'}]},
+                        "finishReason": "STOP"}]}
+
+
+def gemini_replies(monkeypatch, *payloads):
+    monkeypatch.setenv("LLM_PROVIDER", "gemini")
+    monkeypatch.setenv("GEMINI_API_KEY", "g-key")
+    queue = list(payloads)
+    monkeypatch.setattr(llm_mod.requests, "post", lambda *a, **k: FakeResponse(200, queue.pop(0)))
+    return queue
+
+
+@pytest.mark.parametrize("first", [BLOCKED, CUT_OFF, {}, {"candidates": []}])
+def test_gemini_empty_reply_is_retried_once(monkeypatch, first):
+    queue = gemini_replies(monkeypatch, first, GOOD)
+    assert llm_mod.chat_json("sys", "user") == {"a": 1} and not queue
+
+
+@pytest.mark.parametrize("payload,message,reason", [
+    (BLOCKED, "content filter", "blockReason=PROHIBITED_CONTENT"),
+    (CUT_OFF, "returned no answer", "finishReason=MAX_TOKENS, thinking tokens=8192"),
+])
+def test_gemini_empty_twice_gives_a_polite_message_and_logs_the_reason(monkeypatch, payload, message, reason):
+    queue = gemini_replies(monkeypatch, payload, payload, GOOD)
+    with pytest.raises(llm_mod.LLMNoAnswer) as err:
+        llm_mod.chat_json("sys", "user")
+    assert len(queue) == 1                       # exactly two attempts
+    assert str(err.value).startswith("Sorry") and message in str(err.value) and reason in err.value.detail
+    assert "gemini" not in str(err.value).lower() and "PROHIBITED" not in str(err.value)
+
+
+def test_blocked_tool_picker_does_not_stop_the_answer():
+    llm = FakeLLM(llm_mod.LLMNoAnswer(), {"status": "answered", "answer": "ok", "used_chunk_ids": ["c134"]})
+    assert answer_question("6 years old price?", FakeRetriever(), llm)["answer"] == "ok"
+
+
+TOY_TABLE = Chunk(id="c6", text="Table 1.2.1. A toy housing dataset ...", type="table",
+                  section="1.2 Data, Features and Targets", page=6, label="Table 1.2.1")
+
+
+def test_calculation_may_not_name_a_real_table_that_is_not_the_formulas_source():
+    pick = {"tool": "house_price", "args": {"area_m2": 80, "age_years": 6}}
+    bad = {"status": "answered", "answer": "The model from Table 1.2.1 and section 3.2 gives 199.", "used_chunk_ids": ["c52", "c6"]}
+    llm = FakeLLM(pick, bad, dict(bad))
+    out = answer_question("6 years old, 80 m² house price?", FakeRetriever(chunks=(HOUSE, TOY_TABLE)), llm)
+    assert "Table 1.2.1" in llm.calls[2].split("previous reply was invalid")[1]
+    assert out["answer"].startswith("The model from section 3.2 gives 199.")
+    assert all(s["page"] == 16 for s in out["sources"])
+
+
+def test_named_table_must_be_one_of_the_used_chunks():
+    first = {"status": "answered", "answer": "Areas are listed in Table 1.2.1.", "used_chunk_ids": ["c52"]}
+    llm = FakeLLM(first, {**first, "used_chunk_ids": ["c6"]})
+    out = answer_question("Areas?", FakeRetriever(chunks=(HOUSE, TOY_TABLE)), llm)
+    assert len(llm.calls) == 2 and [s["label"] for s in out["sources"]] == ["Table 1.2.1"]

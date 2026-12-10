@@ -2,7 +2,7 @@
 
 import pytest
 
-from app.calculator import (CalcError, TOOLS, bayes_posterior, classification_metrics,
+from app.calculator import (CalcError, MissingInput, TOOLS, bayes_posterior, classification_metrics,
                             gradient_descent_step, has_numbers, house_price, linear_prediction,
                             maybe_calculate, odds_multiplier, run_tool, sigmoid, softmax)
 
@@ -90,3 +90,68 @@ def test_maybe_calculate_with_fake_picker():
     assert maybe_calculate("x 5", lambda s, u: {"tool": "house_price", "args": {}}) is None  # bad args
     called = []
     assert maybe_calculate("What is overfitting?", lambda s, u: called.append(1)) is None and not called
+
+
+def picks(tool, **args):
+    return lambda s, u: {"tool": tool, "args": args}
+
+
+HOUSE_NEEDS = ("To use the book's house-price model (section 3.2, p.16) I need both the area in m² and the age in years. ")
+
+
+@pytest.mark.parametrize("question,args,message", [
+    # the LLM leaves the missing value out, or returns null
+    ("House-price model:70m^2", {"area_m2": 70}, HOUSE_NEEDS + "You gave the area (70 m²) but not the age."),
+    ("6 years old price?", {"area_m2": None, "age_years": 6}, HOUSE_NEEDS + "You gave the age (6 years) but not the area."),
+    # the LLM invents it (from memory, the exponent of m^2, or by using one number twice)
+    ("House-price model:70m^2", {"area_m2": 70, "age_years": 5}, HOUSE_NEEDS + "You gave the area (70 m²) but not the age."),
+    ("House-price model:70m^2", {"area_m2": 70, "age_years": 2}, HOUSE_NEEDS + "You gave the area (70 m²) but not the age."),
+    ("5 years old price?", {"area_m2": 70, "age_years": 5}, HOUSE_NEEDS + "You gave the age (5 years) but not the area."),
+    ("area 90 m², price?", {"area_m2": 90, "age_years": 90}, HOUSE_NEEDS + "You gave the area (90 m²) but not the age."),
+])
+def test_missing_value_is_reported_not_filled_in(question, args, message):
+    out = maybe_calculate(question, picks("house_price", **args))
+    assert isinstance(out, MissingInput) and out.message == message
+    assert out.sources == [{"section": "3.2 Fitting by Least Squares", "page": 16, "type": "formula", "label": ""}]
+
+
+@pytest.mark.parametrize("question,tool,args,missing", [
+    ("weight 1.0 and gradient 4: new weight?", "gradient_descent_step",
+     {"weight": 1.0, "learning_rate": 0.1, "gradient": 4}, "but not the learning rate."),
+    ("A model has 95 true positives. Precision?", "classification_metrics",
+     {"tp": 95, "fp": 5}, "but not the false positives or false negatives."),
+    ("intercept 2, weights 3 and 4: prediction?", "linear_prediction",
+     {"intercept": 2, "weights": [3, 4], "values": [1, 1]}, "but not the feature values."),
+    ("the test has a sensitivity of 90%: positives that are ill?", "bayes_posterior",
+     {"prior": 0.01, "sensitivity": 0.9}, "but not how common the condition is."),
+])
+def test_missing_value_works_for_every_kind_of_tool(question, tool, args, missing):
+    out = maybe_calculate(question, picks(tool, **args))
+    assert isinstance(out, MissingInput) and out.message.endswith(missing)
+
+
+def test_optional_value_not_in_question_is_ignored_and_the_book_value_is_stated():
+    out = maybe_calculate("the disease affects 10% of people", picks("bayes_posterior", prior=0.1, sensitivity=0.5))
+    assert out.args == {"prior": 0.1} and out.result == approx(950 / 1400)
+    assert "the book's value is used: sensitivity 0.95 and false positive rate 0.05" in out.working
+
+
+def test_llm_arithmetic_is_dropped_but_python_derives_the_value():
+    q = "The model flags 300 transactions, 95 truly fraudulent, 100 frauds in total. Precision and recall?"
+    out = maybe_calculate(q, picks("classification_metrics", tp=95, fp=205, predicted_positive=300, actual_positive=100))
+    assert out.args == {"tp": 95, "predicted_positive": 300, "actual_positive": 100}
+    assert out.result["precision"] == approx(95 / 300)
+
+
+def test_no_usable_number_means_normal_answer_flow():
+    assert maybe_calculate("Does softmax work with 3 classes?", picks("softmax", scores=[2, 1, 0.1])) is None
+
+
+def test_every_tool_can_name_its_missing_values():
+    for tool in TOOLS.values():
+        assert tool.title and all(p in tool.ask for p in tool.params), tool.name
+
+
+def test_percentage_given_as_a_count_goes_to_the_normal_answer_flow():
+    q = "If 1% of transactions are fraud, what accuracy does a model get that flags all of them as fine?"
+    assert maybe_calculate(q, picks("classification_metrics", fn=1)) is None

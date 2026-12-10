@@ -8,7 +8,7 @@ Run:  uvicorn app.main:app --reload
 
 Errors are always JSON with a clear "detail", never a traceback:
     422  empty / too long / missing question
-    502  the LLM failed (bad key, provider down, unusable output)
+    502  the LLM failed (bad key, provider down, unusable, blocked or empty output)
     503  the LLM is rate-limited, or the PDF / index could not be loaded
 """
 
@@ -28,7 +28,7 @@ from pydantic import BaseModel, Field, field_validator
 from app import llm
 from app.config import FIGURES_DIR, ROOT
 from app.ingest import load_or_build
-from app.llm import LLMError, LLMRateLimited
+from app.llm import LLMError, LLMNoAnswer, LLMRateLimited
 from app.qa import answer_question
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
@@ -117,6 +117,9 @@ def ask(req: AskRequest, request: Request) -> AskResponse:
     except LLMRateLimited as exc:
         log.warning("LLM rate-limited: %s", getattr(exc, "detail", "") or exc)
         raise HTTPException(503, str(exc))
+    except LLMNoAnswer as exc:
+        log.warning("LLM gave no answer (502): %s", exc.detail)
+        raise HTTPException(502, str(exc))      # already a polite, complete sentence
     except LLMError as exc:
         log.warning("LLM error (502): %s", exc)  # shows the reason in the server terminal
         raise HTTPException(502, f"The language model is not available right now: {exc}")

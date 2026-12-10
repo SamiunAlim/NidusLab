@@ -10,6 +10,7 @@ environment (.env); they are never logged or put into error messages.
 from __future__ import annotations
 
 import json
+import logging
 import os
 import time
 
@@ -17,11 +18,16 @@ import requests
 
 import app.config  # noqa: F401  (loads .env into the environment)
 
+log = logging.getLogger("pdf_chatbot.llm")
 TIMEOUT = 45        # seconds per HTTP call
 RETRY_WAIT = 2.0        # default seconds before a retry
 MAX_RETRIES = 2         # retries after the first attempt
 MAX_TOTAL_WAIT = 20.0   # never wait more than this in total across retries
 RATE_LIMIT_MESSAGE = "The language model is busy (rate limit), please retry in a minute."
+NO_ANSWER_MESSAGE = ("Sorry, the language model returned no answer to this question. "
+                     "Please try again, or ask it in a little more detail.")
+BLOCKED_MESSAGE = ("Sorry, the language model's content filter did not accept this question, so I could not answer it. "
+                   "Please ask it in more detail, for example by naming the model, table or topic in the book.")
 
 GROQ_URL = "https://api.groq.com/openai/v1/chat/completions"
 GEMINI_URL = "https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
@@ -29,6 +35,8 @@ GEMINI_URL = "https://generativelanguage.googleapis.com/v1beta/models/{model}:ge
 
 # Simple cost / speed tracking: totals since the process started.
 USAGE = {"calls": 0, "prompt_tokens": 0, "completion_tokens": 0, "seconds": 0.0}
+# Models the provider says it really used (it can differ from the one requested).
+SERVED_MODELS: set[str] = set()
 
 
 def _count(prompt_tokens: int, completion_tokens: int) -> None:
@@ -43,6 +51,18 @@ class LLMError(Exception):
 
 class LLMBadOutput(LLMError):
     """The model answered, but not with valid JSON."""
+
+
+class LLMNoAnswer(LLMError):
+    """HTTP 200 but no text: blocked by the provider's filter, cut off or empty.
+
+    The message is polite and meant for the user; `detail` keeps the reason
+    (blockReason / finishReason) for logs only.
+    """
+
+    def __init__(self, message: str = NO_ANSWER_MESSAGE, detail: str = ""):
+        super().__init__(message)
+        self.detail = detail
 
 
 class LLMRateLimited(LLMError):
@@ -141,10 +161,36 @@ def _call_groq(system: str, user: str) -> str:
     data = _post(GROQ_URL, headers, body)
     u = data.get("usage") or {}
     _count(u.get("prompt_tokens", 0), u.get("completion_tokens", 0))
+    SERVED_MODELS.add(data.get("model") or model_name())
     try:
-        return data["choices"][0]["message"]["content"]
+        text = data["choices"][0]["message"]["content"]
     except (KeyError, IndexError, TypeError):
         raise LLMError("groq returned an unexpected response shape")
+    if not (text or "").strip():
+        raise LLMNoAnswer(detail=f"finish_reason={data['choices'][0].get('finish_reason')}")
+    return text
+
+
+def _gemini_text(data: dict) -> str:
+    """The answer text of a Gemini reply, or LLMNoAnswer with the real reason.
+
+    A reply without text is HTTP 200 and looks like one of these:
+      {"promptFeedback": {"blockReason": "PROHIBITED_CONTENT"}}     prompt blocked, no candidates
+      {"candidates": [{"finishReason": "SAFETY"}]}                  answer blocked
+      {"candidates": [{"finishReason": "MAX_TOKENS"}]}              all tokens used for thinking
+    """
+    candidate = (data.get("candidates") or [{}])[0] or {}
+    parts = (candidate.get("content") or {}).get("parts") or []
+    text = "".join(p.get("text", "") for p in parts if not p.get("thought"))
+    if text.strip():
+        return text
+    block = (data.get("promptFeedback") or {}).get("blockReason")
+    finish = candidate.get("finishReason")
+    usage = data.get("usageMetadata") or {}
+    detail = (f"blockReason={block}, finishReason={finish}, "
+              f"thinking tokens={usage.get('thoughtsTokenCount', 0)}, model={data.get('modelVersion')}")
+    blocked = bool(block) or finish in ("SAFETY", "PROHIBITED_CONTENT", "BLOCKLIST", "SPII", "RECITATION")
+    raise LLMNoAnswer(BLOCKED_MESSAGE if blocked else NO_ANSWER_MESSAGE, detail)
 
 
 def _call_gemini(system: str, user: str) -> str:
@@ -157,22 +203,26 @@ def _call_gemini(system: str, user: str) -> str:
     data = _post(GEMINI_URL.format(model=model_name()), headers, body)
     u = data.get("usageMetadata") or {}
     _count(u.get("promptTokenCount", 0), u.get("candidatesTokenCount", 0))
-    try:
-        return data["candidates"][0]["content"]["parts"][0]["text"]
-    except (KeyError, IndexError, TypeError):
-        raise LLMError("gemini returned no text (possibly blocked or empty)")
+    SERVED_MODELS.add(data.get("modelVersion") or model_name())
+    return _gemini_text(data)
 
 
 def chat_json(system: str, user: str) -> dict:
-    """Send one system + user message, return the model's JSON object."""
+    """Send one system + user message, return the model's JSON object.
+
+    A reply without any text is requested once more, then LLMNoAnswer is raised.
+    """
+    calls = {"gemini": _call_gemini, "groq": _call_groq}
+    if provider() not in calls:
+        raise LLMError(f"unknown LLM_PROVIDER '{provider()}' (use groq or gemini)")
+    call = calls[provider()]
     started = time.perf_counter()
     try:
-        if provider() == "gemini":
-            raw = _call_gemini(system, user)
-        elif provider() == "groq":
-            raw = _call_groq(system, user)
-        else:
-            raise LLMError(f"unknown LLM_PROVIDER '{provider()}' (use groq or gemini)")
+        try:
+            raw = call(system, user)
+        except LLMNoAnswer as exc:
+            log.warning("empty LLM reply, asking once more: %s", exc.detail)
+            raw = call(system, user)
     finally:
         USAGE["seconds"] += time.perf_counter() - started
     try:

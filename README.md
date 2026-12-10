@@ -73,6 +73,7 @@ The key is read only from the environment; `.env` is git-ignored and never commi
 |---|---|
 | empty / whitespace / missing question, > 1000 characters, body not JSON | **422** with a clear `detail` |
 | LLM failure (bad key, provider down, unusable output twice) | **502** `The language model is not available right now: ...` |
+| LLM reply blocked by the provider's content filter, cut off or empty (twice) | **502** with a polite sentence, e.g. `Sorry, the language model returned no answer to this question. ...`; the reason is in the server log |
 | still rate-limited after 2 retries (max 20 s waiting) | **503** `The language model is busy (rate limit), please retry in a minute.` |
 | PDF or index missing / unreadable | **503** `The book index is not available: ...` (the server still starts; `/health` shows the reason) |
 | anything unexpected | **500** JSON `{"detail": "Internal error: <type>"}`, never a traceback |
@@ -80,7 +81,7 @@ The key is read only from the environment; `.env` is git-ignored and never commi
 ### Tests and evaluation
 
 ```bash
-pytest                          # 64 unit/API tests, no API key needed (fake LLM)
+pytest                          # 147 unit/API tests, no API key needed (fake LLM)
 python -m scripts.check_retrieval   # is the right chunk in the top 6? (+ similarity scores)
 python -m scripts.evaluate --with-heldout   # 29 + 5 questions through the real pipeline (~15 min, needs a key)
 python -m scripts.ask "What does dropout do?"   # one question from the command line
@@ -206,6 +207,10 @@ step and always give the evidence.
 
 **Sources are built from our chunk metadata for `used_chunk_ids`**, never
 from text the model writes, so section, page and label cannot be invented.
+Table and figure numbers inside the answer *text* are checked too
+(`app/labels.py`): a table that is not one of the answer's sources leads to one
+retry, and an invented number is then removed. End-of-chapter exercises are cut from the context
+unless the question is about one: they are questions, not facts.
 Invalid JSON, unknown status or unknown chunk ids → one retry with the problem
 stated; then a safe fallback or a 502. Chunk ids the model writes into the
 answer text are removed.
@@ -232,8 +237,14 @@ so they score high and are never stopped by the gate.
 The LLM never does arithmetic. If a question contains numbers (other than
 table/figure references), one LLM call only **chooses a tool and copies the
 numbers** into JSON (`{"tool": "house_price", "args": {"area_m2": 70,
-"age_years": 5}}`). The arguments are validated (types, ranges, `10` → 10 %
-for probabilities), the result and a step-by-step working are computed in
+"age_years": 5}}`). **Arguments may only come from the question:** Python looks
+up every number in the question text (`app/numbers_in_text.py`; it also reads
+`10%`, `40k`, `1 in 100` and number words) and drops any number that is not
+written there. If a required value is missing, nothing is computed and the
+answer says which one, e.g. *"To use the book's house-price model (section 3.2,
+p.16) I need both the area in m² and the age in years. You gave the area
+(70 m²) but not the age."* Otherwise the arguments are validated (types,
+ranges, `10` → 10 % for probabilities), the result and a step-by-step working are computed in
 Python, and the answer LLM gets them as a trusted "CALCULATION RESULT". The
 working shown to the user is always the Python one (appended by the code), and
 the formula's page is added to `sources`.
@@ -258,7 +269,7 @@ Every formula is unit-tested against the book's own worked examples
 |---|---|---|
 | Embeddings | `BAAI/bge-small-en-v1.5` (sentence-transformers, CPU) | small, fast, good retrieval quality |
 | LLM (default) | Groq, `openai/gpt-oss-120b` | free tier, fast (~1 s per answer), JSON mode, reasons well over tables and trees |
-| LLM (alternative, used for the final evaluation) | Gemini, `gemini-2.5-flash` (`LLM_PROVIDER=gemini`) | second free provider; used for run 5 after Groq's daily limit was reached |
+| LLM (alternative, used for the final evaluation) | Gemini, `gemini-2.5-flash` (`LLM_PROVIDER=gemini`) | second free provider; used for runs 5–7 after Groq's daily limit was reached |
 
 Both providers are called with plain REST requests (no SDK, no LangChain),
 JSON output and temperature 0. Switching is one line in `.env`.
@@ -283,10 +294,10 @@ time are counted (`app/llm.py: USAGE`) and reported by the evaluation.
 29 test questions (5 text, 6 table, 6 figure, 6 calculation, 6 not in the
 book / false premise) plus 5 held-out yes/no questions that were never used
 for tuning. Each answer is checked automatically for status, keywords and
-sources, and then read by hand. Full details, all five runs and the mistakes:
+sources, and then read by hand. Full details, all seven runs and the mistakes:
 [TEST_REPORT.md](TEST_REPORT.md).
 
-Final result (run 5, `gemini-2.5-flash`, one complete run with the final code):
+Final result (run 7, Gemini, one complete run with the final code):
 
 | Category | Automatic | Hand-reviewed |
 |---|---|---|
@@ -294,19 +305,25 @@ Final result (run 5, `gemini-2.5-flash`, one complete run with the final code):
 | Tables | 5/6 | 6/6 |
 | Figures | 6/6 | 6/6 |
 | Calculations | 6/6 | 6/6 |
-| Not in the book / false premise | 6/6 | 6/6 |
-| **Main set** | **28/29** | **29/29** |
+| Not in the book / false premise | 5/6 | 6/6 |
+| **Main set** | **27/29** | **29/29** |
 | **Held-out** | **5/5** | **5/5** |
 
-- The only automatic failure is Mr. X's "Does ridge regression set weights to
-  exactly zero?". The answer is correct ("No … only lasso regression does",
+- Two automatic failures, both correct when read by hand. Mr. X's "Does ridge
+  regression set weights to exactly zero?" is answered correctly ("No …",
   Table 3.5.1), but its status is `answered` instead of the expected
-  `false_premise`.
+  `false_premise`. "Why does lasso never set any weight to exactly zero?" is
+  corrected properly, but without the expected words "feature selection".
+- Three bugs found by testing by hand after run 5 (a missing number filled in
+  from the book, a blocked question, an invented table number) are fixed; see
+  "Bugs found by manual testing on localhost" in the test report.
+- The program asks for `gemini-2.5-flash`, but Google's replies in runs 6 and 7
+  say the model was `gemini-3.5-flash-lite`.
 - Earlier runs with Groq: 28/29 (run 1), 28/29 (run 2), 17/29 (run 3, where 11
   questions hit the rate limit). Run 4 stopped on Groq's daily limit and
   was not counted.
 - The sets are small, so these numbers are indicative, not a guarantee.
-- Speed: Groq ~1 s per question; Gemini ~2 s median, 5 s on average. Cost: $0.
+- Speed: Groq ~1 s per question; Gemini ~2 s per question (run 7). Cost: $0.
 
 ## What does not work well yet
 
@@ -335,6 +352,9 @@ Final result (run 5, `gemini-2.5-flash`, one complete run with the final code):
   check.
 - **Softmax and F1 formulas are not printed in the book**; the calculator uses
   the standard definitions, which reproduce the book's worked examples.
+- **The calculator checks numbers, not their meaning.** An argument must be
+  written in the question, but if the LLM put the age into the area field,
+  Python would not notice.
 - **Calculator coverage:** only the 8 formulas above. A calculation the book
   describes but which has no tool (e.g. Naïve Bayes spam example, k-NN vote)
   is answered by the LLM from the text, so its arithmetic is not guaranteed.

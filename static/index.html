@@ -105,7 +105,7 @@ $("f").addEventListener("submit", async e => {
     const r = await fetch("/ask", { method: "POST", headers: { "Content-Type": "application/json" },
                                     body: JSON.stringify({ question }) });
     const data = await r.json();
-    if (!r.ok) showError(`Error ${r.status}: ${data.detail}`);
+    if (!r.ok) showError(data.detail || `Error ${r.status}`);
     else render(data, performance.now() - t);
   } catch (err) {
     showError("Could not reach the server: " + err);

@@ -5,7 +5,7 @@ from fastapi.testclient import TestClient
 
 from app import main
 from app.chunking import Chunk
-from app.llm import LLMError, LLMRateLimited
+from app.llm import BLOCKED_MESSAGE, LLMError, LLMNoAnswer, LLMRateLimited
 from app.pdf_extract import PDFReadError
 from app.retriever import Hit, SearchResult
 
@@ -125,3 +125,17 @@ def test_invalid_json_body_gives_clear_422(monkeypatch):
     r = make_client(monkeypatch, llm=answered).post(
         "/ask", content="not json", headers={"Content-Type": "application/json"})
     assert r.status_code == 422 and "valid JSON" in r.json()["detail"]
+
+
+def test_no_answer_from_llm_gives_only_the_polite_message(monkeypatch):
+    def blocked(s, u):
+        raise LLMNoAnswer(BLOCKED_MESSAGE, detail="blockReason=PROHIBITED_CONTENT")
+    r = make_client(monkeypatch, llm=blocked).post("/ask", json={"question": "Loan tree?"})
+    assert r.status_code == 502 and r.json() == {"detail": BLOCKED_MESSAGE}
+
+
+def test_missing_value_gives_200_with_the_models_source(monkeypatch):
+    llm = lambda s, u: {"tool": "house_price", "args": {"area_m2": 70, "age_years": 5}}
+    r = make_client(monkeypatch, llm=llm).post("/ask", json={"question": "House-price model:70m^2"})
+    assert r.status_code == 200 and "but not the age" in r.json()["answer"]
+    assert r.json()["sources"] == [{"section": "3.2 Fitting by Least Squares", "page": 16, "type": "formula", "label": ""}]

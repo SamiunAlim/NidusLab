@@ -44,17 +44,18 @@ flowchart TD
     G -- yes --> IDK["'I don't know — the book does not cover this.'<br/>sources = [] (no LLM call)"]
     G -- no --> N{"numbers in the question?<br/>(not just Table/Figure refs)"}
     N -- yes --> PICK["<b>Tool picker</b> (LLM call 1)<br/>chooses a book formula, copies numbers → JSON<br/>no arithmetic"]
-    PICK --> CALC["<b>Calculator</b> — app/calculator.py<br/>validates args, computes in Python,<br/>writes the working, cites the formula's page"]
+    PICK --> CALC["<b>Calculator</b> — app/calculator.py<br/>every number must be written in the question;<br/>validates args, computes in Python,<br/>writes the working, cites the formula's page"]
     N -- no --> LLM
     PICK -- "no tool fits" --> LLM
-    CALC --> LLM["<b>Answer LLM</b> (Groq gpt-oss-120b or Gemini 2.5 Flash,<br/>JSON mode, T=0)<br/>context = 6 numbered chunks with id/section/page/type/label<br/>+ trusted CALCULATION RESULT if any<br/>→ {status, answer, used_chunk_ids}"]
-    LLM --> CHK{"valid JSON,<br/>known status and ids?"}
+    CALC -- "required value missing" --> MISS["'I need both ... You gave ... but not ...'<br/>+ the formula's source (no more LLM calls)"]
+    CALC --> LLM["<b>Answer LLM</b> (Groq gpt-oss-120b or Gemini 2.5 Flash,<br/>JSON mode, T=0)<br/>context = 6 numbered chunks (without exercises) with id/section/page/type/label<br/>+ trusted CALCULATION RESULT if any<br/>→ {status, answer, used_chunk_ids}"]
+    LLM --> CHK{"valid JSON, known status and ids,<br/>only real table/figure labels?"}
     CHK -- "no (once)" --> LLM
     CHK --> ST{"status"}
     ST -- not_in_book --> IDK
     ST -- "answered / false_premise" --> SRC["<b>Sources from metadata</b><br/>section/page/type/label of used_chunk_ids<br/>(+ formula source), de-duplicated;<br/>chunk ids removed from the answer text;<br/>Python working appended for calculations"]
     SRC --> OUT["200 {answer, sources}"]
-    LLM -- "provider error" --> E502["502 'language model not available'"]
+    LLM -- "provider error" --> E502["502 'language model not available'<br/>or a polite 'no answer' message"]
     LLM -- "429 after 2 retries / 20 s" --> E503["503 'busy, retry in a minute'"]
 ```
 
@@ -63,6 +64,7 @@ flowchart TD
 | Hybrid retrieval + RRF | Combines two rankings whose scores are not comparable, using ranks only. |
 | Gate at 0.60 | Cheap, obvious "not in the book" cases need no LLM call. Set below every real test question with margin (real ≥ 0.711, off-topic ≤ 0.658); the LLM decides the rest. |
 | Tool picker + Python calculator | LLMs make arithmetic mistakes; the book's formulas are computed exactly and the working is shown. |
+| Numbers checked against the question | The LLM may only copy numbers. A value that is not in the question is never taken from the book's examples; the user is asked for it. |
 | JSON with `used_chunk_ids` | The model never writes citations itself; pages and labels always come from our metadata, so they cannot be invented. |
 | Statuses | `not_in_book` → honest "I don't know" with no sources; `false_premise` → says what the book really says. The status is used inside the pipeline only; the API returns just `answer` and `sources`. |
 | Two LLM providers | Same JSON prompt for both, chosen with `LLM_PROVIDER`. Free tiers have daily limits (Groq: 200,000 tokens/day), so a second provider keeps the service usable. Plain REST calls, no SDK or framework. |
@@ -88,7 +90,9 @@ a new numbered file (`eval/results_runN.json` + `.md`).
 | `app/retriever.py` | FAISS + TF-IDF hybrid search, label forcing |
 | `app/ingest.py` | builds / loads all generated files |
 | `app/llm.py` | Groq / Gemini REST client, JSON mode, retries, usage counters |
-| `app/calculator.py` | book formulas in Python + tool picker |
+| `app/calculator.py` | book formulas in Python + tool picker; says which value is missing |
+| `app/numbers_in_text.py` | finds the numbers written in the question, to check the tool arguments |
+| `app/labels.py` | checks table/figure numbers in the answer text against the context |
 | `app/qa.py` | gate, prompt, answer validation, sources |
 | `app/main.py` | FastAPI app, validation, error mapping, web page |
 | `static/index.html` | small web page (bonus): question box, answer, sources, figure image |

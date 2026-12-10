@@ -1,0 +1,1140 @@
+[
+  {
+    "id": 1,
+    "category": "text",
+    "mr_x": false,
+    "question": "What is data leakage?",
+    "expected": "Information not available at prediction time (e.g. from evaluation data) gets into training; makes the model look better than it is; e.g. scaling on the full dataset before splitting (5.1, p.24)",
+    "expected_status": "answered",
+    "status": "answered",
+    "answer": "Data leakage occurs when information that would not be available at prediction time, or information from the evaluation data, finds its way into training. A classic example is calculating feature averages for scaling on the full dataset before splitting it, which makes a model appear far better than it really is.",
+    "sources": [
+      {
+        "section": "5.1 Splitting the Data",
+        "page": 24,
+        "type": "text",
+        "label": ""
+      }
+    ],
+    "best_dense": 0.854,
+    "gated": false,
+    "calculation": null,
+    "error": null,
+    "status_ok": true,
+    "keywords_missing": [],
+    "sources_ok": true,
+    "passed": true,
+    "seconds": 1.63,
+    "rate_limit_waits": 0,
+    "llm_calls": 1,
+    "tokens": 1452
+  },
+  {
+    "id": 2,
+    "category": "text",
+    "mr_x": false,
+    "question": "What does dropout do?",
+    "expected": "Randomly switches off a fraction of units at each training step; all units are used for prediction (8.4, p.41)",
+    "expected_status": "answered",
+    "status": "answered",
+    "answer": "Dropout is a regularisation technique that randomly switches off a fraction of the units during each training step, forcing the network not to rely on any single unit, while all units are used when making predictions.",
+    "sources": [
+      {
+        "section": "8.4 Training Networks Well",
+        "page": 41,
+        "type": "text",
+        "label": ""
+      }
+    ],
+    "best_dense": 0.79,
+    "gated": false,
+    "calculation": null,
+    "error": null,
+    "status_ok": true,
+    "keywords_missing": [],
+    "sources_ok": true,
+    "passed": true,
+    "seconds": 1.93,
+    "rate_limit_waits": 0,
+    "llm_calls": 1,
+    "tokens": 1423
+  },
+  {
+    "id": 3,
+    "category": "text",
+    "mr_x": false,
+    "question": "What is the curse of dimensionality?",
+    "expected": "With many features the space is sparsely covered, distances become nearly equal and 'nearest' loses meaning (6.1, p.30)",
+    "expected_status": "answered",
+    "status": "answered",
+    "answer": "The curse of dimensionality is the collection of problems that arise as the number of features grows: the space becomes so vast that any realistic dataset covers it only sparsely, and the distances between points become nearly equal, so that the idea of a \"nearest\" neighbour loses its meaning.",
+    "sources": [
+      {
+        "section": "6.1 k-Nearest Neighbours",
+        "page": 30,
+        "type": "text",
+        "label": ""
+      }
+    ],
+    "best_dense": 0.871,
+    "gated": false,
+    "calculation": null,
+    "error": null,
+    "status_ok": true,
+    "keywords_missing": [],
+    "sources_ok": true,
+    "passed": true,
+    "seconds": 1.83,
+    "rate_limit_waits": 0,
+    "llm_calls": 1,
+    "tokens": 1523
+  },
+  {
+    "id": 4,
+    "category": "text",
+    "mr_x": false,
+    "question": "What is the kernel trick?",
+    "expected": "Works in a richer feature space using only dot products / similarities, without computing the transformation; gives curved boundaries (7.3, p.36)",
+    "expected_status": "answered",
+    "status": "answered",
+    "answer": "According to Definition 7.3.2, the kernel trick lets an algorithm that relies only on dot products, such as the SVM, work in a richer, transformed feature space without ever computing the transformation explicitly, allowing curved decision boundaries at modest cost.",
+    "sources": [
+      {
+        "section": "7.3 Support Vector Machines",
+        "page": 36,
+        "type": "text",
+        "label": ""
+      }
+    ],
+    "best_dense": 0.833,
+    "gated": false,
+    "calculation": null,
+    "error": null,
+    "status_ok": true,
+    "keywords_missing": [],
+    "sources_ok": true,
+    "passed": true,
+    "seconds": 2.24,
+    "rate_limit_waits": 0,
+    "llm_calls": 1,
+    "tokens": 2223
+  },
+  {
+    "id": 5,
+    "category": "text",
+    "mr_x": false,
+    "question": "Why should features be standardised before ridge or lasso?",
+    "expected": "Otherwise the penalty falls unequally on features because of their units/scale (3.5, p.18)",
+    "expected_status": "answered",
+    "status": "answered",
+    "answer": "Features should always be standardised before applying ridge or lasso so that features measured in different units—such as metres and millimetres, or dollars and cents—are treated on an equal footing by penalties and distance calculations; without standardisation, the penalty falls unequally on features merely because of the units in which they happen to be recorded.",
+    "sources": [
+      {
+        "section": "3.5 Regularisation",
+        "page": 18,
+        "type": "text",
+        "label": ""
+      }
+    ],
+    "best_dense": 0.833,
+    "gated": false,
+    "calculation": null,
+    "error": null,
+    "status_ok": true,
+    "keywords_missing": [],
+    "sources_ok": true,
+    "passed": true,
+    "seconds": 1.63,
+    "rate_limit_waits": 0,
+    "llm_calls": 1,
+    "tokens": 1717
+  },
+  {
+    "id": 6,
+    "category": "table",
+    "mr_x": true,
+    "question": "Which algorithms are slow to scale to big data?",
+    "expected": "k-nearest neighbours and kernel SVM (Table A.1.1, p.47)",
+    "expected_status": "answered",
+    "status": "answered",
+    "answer": "According to Table A.1.1, the algorithms that are slow to scale to big data are k-nearest neighbours and kernel SVM.",
+    "sources": [
+      {
+        "section": "A.1 Algorithm Selection Guide",
+        "page": 47,
+        "type": "table",
+        "label": "Table A.1.1"
+      }
+    ],
+    "best_dense": 0.734,
+    "gated": false,
+    "calculation": null,
+    "error": null,
+    "status_ok": true,
+    "keywords_missing": [],
+    "sources_ok": true,
+    "passed": true,
+    "seconds": 1.94,
+    "rate_limit_waits": 0,
+    "llm_calls": 1,
+    "tokens": 1989
+  },
+  {
+    "id": 7,
+    "category": "table",
+    "mr_x": true,
+    "question": "Does ridge regression set weights to exactly zero?",
+    "expected": "No: ridge shrinks weights but does not set them to zero; only lasso does (Table 3.5.1, p.18)",
+    "expected_status": "false_premise",
+    "status": "answered",
+    "answer": "No. According to Table 3.5.1, ridge regression does not set weights to exactly zero (Ordinary least squares = no; Ridge = no; Lasso = yes).",
+    "sources": [
+      {
+        "section": "3.5 Regularisation",
+        "page": 18,
+        "type": "table",
+        "label": "Table 3.5.1"
+      }
+    ],
+    "best_dense": 0.846,
+    "gated": false,
+    "calculation": null,
+    "error": null,
+    "status_ok": false,
+    "keywords_missing": [],
+    "sources_ok": true,
+    "passed": false,
+    "seconds": 1.72,
+    "rate_limit_waits": 0,
+    "llm_calls": 1,
+    "tokens": 1778
+  },
+  {
+    "id": 8,
+    "category": "table",
+    "mr_x": false,
+    "question": "Which mainly reduces bias, bagging or gradient boosting?",
+    "expected": "Gradient boosting reduces bias; bagging reduces variance (Table 7.2.1, p.35)",
+    "expected_status": "answered",
+    "status": "answered",
+    "answer": "According to Table 7.2.1, gradient boosting mainly reduces bias, while bagging (or random forest) mainly reduces variance.",
+    "sources": [
+      {
+        "section": "7.2 Ensemble Methods",
+        "page": 35,
+        "type": "table",
+        "label": "Table 7.2.1"
+      }
+    ],
+    "best_dense": 0.793,
+    "gated": false,
+    "calculation": null,
+    "error": null,
+    "status_ok": true,
+    "keywords_missing": [],
+    "sources_ok": true,
+    "passed": true,
+    "seconds": 1.73,
+    "rate_limit_waits": 0,
+    "llm_calls": 1,
+    "tokens": 2150
+  },
+  {
+    "id": 9,
+    "category": "table",
+    "mr_x": false,
+    "question": "What is cosine distance typically used for?",
+    "expected": "Documents, word and image embeddings (Table 6.1.1, p.30)",
+    "expected_status": "answered",
+    "status": "answered",
+    "answer": "Cosine distance is typically used for documents, word and image embeddings, as stated in Table 6.1.1 and Section 6.1.",
+    "sources": [
+      {
+        "section": "6.1 k-Nearest Neighbours",
+        "page": 30,
+        "type": "text",
+        "label": ""
+      },
+      {
+        "section": "6.1 k-Nearest Neighbours",
+        "page": 30,
+        "type": "table",
+        "label": "Table 6.1.1"
+      }
+    ],
+    "best_dense": 0.774,
+    "gated": false,
+    "calculation": null,
+    "error": null,
+    "status_ok": true,
+    "keywords_missing": [],
+    "sources_ok": true,
+    "passed": true,
+    "seconds": 2.03,
+    "rate_limit_waits": 0,
+    "llm_calls": 1,
+    "tokens": 1732
+  },
+  {
+    "id": 10,
+    "category": "table",
+    "mr_x": false,
+    "question": "My training error is low but my validation error is high. What is the diagnosis and what are the remedies?",
+    "expected": "Overfitting (high variance); more data, regularisation, simpler model, early stopping, augmentation (Table 5.5.1, p.28)",
+    "expected_status": "answered",
+    "status": "answered",
+    "answer": "According to Table 5.5.1, when the training error is low and the validation error is high, the diagnosis is overfitting (high variance). The recommended remedies are more data, regularisation, simpler model, early stopping, and augmentation.",
+    "sources": [
+      {
+        "section": "5.5 Diagnosing Problems",
+        "page": 28,
+        "type": "table",
+        "label": "Table 5.5.1"
+      }
+    ],
+    "best_dense": 0.793,
+    "gated": false,
+    "calculation": null,
+    "error": null,
+    "status_ok": true,
+    "keywords_missing": [],
+    "sources_ok": true,
+    "passed": true,
+    "seconds": 1.63,
+    "rate_limit_waits": 0,
+    "llm_calls": 1,
+    "tokens": 2013
+  },
+  {
+    "id": 11,
+    "category": "table",
+    "mr_x": false,
+    "question": "Which algorithms in the selection guide do not need feature scaling?",
+    "expected": "Naïve Bayes, decision tree, random forest, gradient boosting (Table A.1.1, p.47)",
+    "expected_status": "answered",
+    "status": "answered",
+    "answer": "According to Table A.1.1, the algorithms that do not need feature scaling are: Naïve Bayes, Decision tree, Random forest, and Gradient boosting.",
+    "sources": [
+      {
+        "section": "A.1 Algorithm Selection Guide",
+        "page": 47,
+        "type": "table",
+        "label": "Table A.1.1"
+      }
+    ],
+    "best_dense": 0.777,
+    "gated": false,
+    "calculation": null,
+    "error": null,
+    "status_ok": true,
+    "keywords_missing": [],
+    "sources_ok": true,
+    "passed": true,
+    "seconds": 1.77,
+    "rate_limit_waits": 0,
+    "llm_calls": 1,
+    "tokens": 2095
+  },
+  {
+    "id": 12,
+    "category": "figure",
+    "mr_x": true,
+    "question": "Loan tree: income above 40k, debt ratio 0.5. Approve?",
+    "expected": "No, reject: debt ratio 0.5 > 0.45 (Figure 7.1.1, p.33)",
+    "expected_status": "answered",
+    "status": "answered",
+    "answer": "According to Figure 7.1.1, the path for an applicant with income above 40k and a debt ratio of 0.5 is: income above 40k? = yes -> right branch; debt ratio above 0.45? = 0.5 > 0.45 = yes -> Reject.",
+    "sources": [
+      {
+        "section": "7.1 Decision Trees",
+        "page": 33,
+        "type": "figure",
+        "label": "Figure 7.1.1"
+      }
+    ],
+    "best_dense": 0.823,
+    "gated": false,
+    "calculation": null,
+    "error": null,
+    "status_ok": true,
+    "keywords_missing": [],
+    "sources_ok": true,
+    "passed": true,
+    "seconds": 3.38,
+    "rate_limit_waits": 0,
+    "llm_calls": 2,
+    "tokens": 2339
+  },
+  {
+    "id": 13,
+    "category": "figure",
+    "mr_x": false,
+    "question": "In the loan decision tree, what happens to an applicant with income 30k and no guarantor?",
+    "expected": "Reject (Figure 7.1.1, p.33)",
+    "expected_status": "answered",
+    "status": "answered",
+    "answer": "According to Figure 7.1.1, the path is: root question 'Income above 40k?' = 30k <= 40k -> left branch; then 'Has guarantor?' = no -> leaf Reject.",
+    "sources": [
+      {
+        "section": "7.1 Decision Trees",
+        "page": 33,
+        "type": "figure",
+        "label": "Figure 7.1.1"
+      }
+    ],
+    "best_dense": 0.783,
+    "gated": false,
+    "calculation": null,
+    "error": null,
+    "status_ok": true,
+    "keywords_missing": [],
+    "sources_ok": true,
+    "passed": true,
+    "seconds": 2.58,
+    "rate_limit_waits": 0,
+    "llm_calls": 2,
+    "tokens": 2326
+  },
+  {
+    "id": 14,
+    "category": "figure",
+    "mr_x": false,
+    "question": "In the ROC curve figure, which classifier is better and what are the AUC values?",
+    "expected": "k-NN (k=15), AUC 0.95, beats logistic regression, AUC 0.86 (Figure 5.3.1, p.27)",
+    "expected_status": "answered",
+    "status": "answered",
+    "answer": "According to Figure 5.3.1, the k-NN (k=15) classifier is better because its orange curve bows strongly towards the top-left corner and lies above the blue logistic regression curve. The AUC values shown in the figure are 0.95 for k-NN (k=15) and 0.86 for Logistic regression.",
+    "sources": [
+      {
+        "section": "5.3 Measuring Classification Performance",
+        "page": 27,
+        "type": "figure",
+        "label": "Figure 5.3.1"
+      }
+    ],
+    "best_dense": 0.823,
+    "gated": false,
+    "calculation": null,
+    "error": null,
+    "status_ok": true,
+    "keywords_missing": [],
+    "sources_ok": true,
+    "passed": true,
+    "seconds": 1.62,
+    "rate_limit_waits": 0,
+    "llm_calls": 1,
+    "tokens": 1691
+  },
+  {
+    "id": 15,
+    "category": "figure",
+    "mr_x": false,
+    "question": "What is the equation of the fitted line in the least-squares figure?",
+    "expected": "y = 1.91x + 3.43 (Figure 3.2.1, p.16)",
+    "expected_status": "answered",
+    "status": "answered",
+    "answer": "According to Figure 3.2.1, the equation of the fitted line is ŷ = 1.91x + 3.43 (with a slope of 1.91 and an intercept of 3.43).",
+    "sources": [
+      {
+        "section": "3.2 Fitting by Least Squares",
+        "page": 16,
+        "type": "figure",
+        "label": "Figure 3.2.1"
+      }
+    ],
+    "best_dense": 0.823,
+    "gated": false,
+    "calculation": null,
+    "error": null,
+    "status_ok": true,
+    "keywords_missing": [],
+    "sources_ok": true,
+    "passed": true,
+    "seconds": 1.93,
+    "rate_limit_waits": 0,
+    "llm_calls": 1,
+    "tokens": 1814
+  },
+  {
+    "id": 16,
+    "category": "figure",
+    "mr_x": false,
+    "question": "At about which epoch is early stopping marked in the training and validation loss figure?",
+    "expected": "About epoch 75-76, where validation loss stops improving (Figure 5.5.1, p.27)",
+    "expected_status": "answered",
+    "status": "answered",
+    "answer": "According to Figure 5.5.1, early stopping is marked at about epoch 76, where the vertical dashed line is drawn at the point where validation loss stops improving.",
+    "sources": [
+      {
+        "section": "5.5 Diagnosing Problems",
+        "page": 27,
+        "type": "figure",
+        "label": "Figure 5.5.1"
+      }
+    ],
+    "best_dense": 0.809,
+    "gated": false,
+    "calculation": null,
+    "error": null,
+    "status_ok": true,
+    "keywords_missing": [],
+    "sources_ok": true,
+    "passed": true,
+    "seconds": 1.83,
+    "rate_limit_waits": 0,
+    "llm_calls": 1,
+    "tokens": 1817
+  },
+  {
+    "id": 17,
+    "category": "figure",
+    "mr_x": false,
+    "question": "In the activation functions figure, what does Leaky ReLU do for negative inputs?",
+    "expected": "A small negative slope instead of zero (Figure 8.2.1, p.39)",
+    "expected_status": "answered",
+    "status": "answered",
+    "answer": "According to Figure 8.2.1, the Leaky ReLU has a small negative slope for negative inputs (about -0.4 at z=-4) instead of 0.",
+    "sources": [
+      {
+        "section": "8.2 Activation Functions",
+        "page": 39,
+        "type": "figure",
+        "label": "Figure 8.2.1"
+      }
+    ],
+    "best_dense": 0.796,
+    "gated": false,
+    "calculation": null,
+    "error": null,
+    "status_ok": true,
+    "keywords_missing": [],
+    "sources_ok": true,
+    "passed": true,
+    "seconds": 2.03,
+    "rate_limit_waits": 0,
+    "llm_calls": 1,
+    "tokens": 1854
+  },
+  {
+    "id": 18,
+    "category": "calculation",
+    "mr_x": true,
+    "question": "House-price model: 70 m², 5 years old. Price?",
+    "expected": "40 + 2.1x70 - 1.5x5 = 179.5 thousand = $179,500 (p.16)",
+    "expected_status": "answered",
+    "status": "answered",
+    "answer": "Using the house-price model, a 70 m2 house aged 5 years is predicted to cost 179.5 thousand dollars (or $179,500), calculated as 40 + 2.1 * 70 - 1.5 * 5.\n\nWorking (computed in Python with the book's formula):\nprice = 40 + 2.1 × area − 1.5 × age (thousand dollars)\n= 40 + 2.1 × 70 − 1.5 × 5\n= 40 + 147 − 7.5\n= 179.5 thousand dollars ≈ $179,500",
+    "sources": [
+      {
+        "section": "3.2 Fitting by Least Squares",
+        "page": 16,
+        "type": "formula",
+        "label": ""
+      },
+      {
+        "section": "3.2 Fitting by Least Squares",
+        "page": 16,
+        "type": "text",
+        "label": ""
+      }
+    ],
+    "best_dense": 0.711,
+    "gated": false,
+    "calculation": {
+      "tool": "house_price",
+      "args": {
+        "area_m2": 70.0,
+        "age_years": 5.0
+      },
+      "result": 179.5
+    },
+    "error": null,
+    "status_ok": true,
+    "keywords_missing": [],
+    "sources_ok": true,
+    "passed": true,
+    "seconds": 4.6,
+    "rate_limit_waits": 0,
+    "llm_calls": 3,
+    "tokens": 5393
+  },
+  {
+    "id": 19,
+    "category": "calculation",
+    "mr_x": false,
+    "question": "In the medical test example, what fraction of positive results are true cases if the disease affects 10% of people?",
+    "expected": "950 / (950 + 450) = 67.9% (2.2, p.11)",
+    "expected_status": "answered",
+    "status": "answered",
+    "answer": "If the disease affects 10% of people (a prior of 0.1), about 67.9% (or 0.6786) of the positive results are true cases.\n\nWorking (computed in Python with the book's formula):\nP(ill | positive) = P(positive | ill) × P(ill) / P(positive)   (eq. 2.2.1)\nOut of 10,000 people: 1000 are ill (prior 10.0%), 9000 are healthy.\nTrue positives = 0.95 × 1000 = 950\nFalse positives = 0.05 × 9000 = 450\nP(ill | positive) = 950 / (950 + 450) = 0.6786 ≈ 67.9%\nNot given in the question, so the book's value is used: sensitivity 0.95 and false positive rate 0.05.",
+    "sources": [
+      {
+        "section": "2.2 Probability and Uncertainty",
+        "page": 11,
+        "type": "formula",
+        "label": ""
+      },
+      {
+        "section": "2.2 Probability and Uncertainty",
+        "page": 11,
+        "type": "text",
+        "label": ""
+      }
+    ],
+    "best_dense": 0.84,
+    "gated": false,
+    "calculation": {
+      "tool": "bayes_posterior",
+      "args": {
+        "prior": 0.1
+      },
+      "result": 0.6785714285714286
+    },
+    "error": null,
+    "status_ok": true,
+    "keywords_missing": [],
+    "sources_ok": true,
+    "passed": true,
+    "seconds": 3.26,
+    "rate_limit_waits": 0,
+    "llm_calls": 2,
+    "tokens": 2420
+  },
+  {
+    "id": 20,
+    "category": "calculation",
+    "mr_x": false,
+    "question": "A fraud model flags 300 transactions, 95 of them truly fraudulent, and there are 100 frauds in total. What are its precision and recall?",
+    "expected": "Precision 95/300 = 31.7%, recall 95/100 = 95% (5.3, p.26)",
+    "expected_status": "answered",
+    "status": "answered",
+    "answer": "With 95 true positives, 300 predicted positives, and 100 actual positives, the precision is 31.7% (0.3167) and the recall is 95.0% (0.95), while the F1 score is 47.5%.\n\nWorking (computed in Python with the book's formula):\nFP = flagged − TP = 300 − 95 = 205\nFN = actual positives − TP = 100 − 95 = 5\nPrecision = TP / (TP + FP) = 95 / (95 + 205) = 0.3167 ≈ 31.7%\nRecall = TP / (TP + FN) = 95 / (95 + 5) = 0.95 ≈ 95.0%\nF1 = 2 × P × R / (P + R) = 2 × 0.3167 × 0.95 / (0.3167 + 0.95) = 0.475 ≈ 47.5%",
+    "sources": [
+      {
+        "section": "5.3 Measuring Classification Performance",
+        "page": 26,
+        "type": "formula",
+        "label": ""
+      },
+      {
+        "section": "5.3 Measuring Classification Performance",
+        "page": 26,
+        "type": "table",
+        "label": "Table 5.3.2"
+      },
+      {
+        "section": "5.3 Measuring Classification Performance",
+        "page": 26,
+        "type": "text",
+        "label": ""
+      }
+    ],
+    "best_dense": 0.8,
+    "gated": false,
+    "calculation": {
+      "tool": "classification_metrics",
+      "args": {
+        "tp": 95.0,
+        "predicted_positive": 300.0,
+        "actual_positive": 100.0
+      },
+      "result": {
+        "precision": 0.31666666666666665,
+        "recall": 0.95,
+        "f1": 0.4749999999999999
+      }
+    },
+    "error": null,
+    "status_ok": true,
+    "keywords_missing": [],
+    "sources_ok": true,
+    "passed": true,
+    "seconds": 3.78,
+    "rate_limit_waits": 0,
+    "llm_calls": 2,
+    "tokens": 2829
+  },
+  {
+    "id": 21,
+    "category": "calculation",
+    "mr_x": false,
+    "question": "A logistic regression weight is 0.7. By how much does a one-unit increase in that feature multiply the odds?",
+    "expected": "e^0.7 = 2.01 (4.2, p.21)",
+    "expected_status": "answered",
+    "status": "answered",
+    "answer": "Raising the feature by 1 unit multiplies the odds by about 2.0138 (specifically, e^(0.7) = 2.0138).\n\nWorking (computed in Python with the book's formula):\nRaising the feature by 1 unit(s) adds 1 × 0.7 to the log-odds,\nso the odds are multiplied by e^(0.7) = 2.014",
+    "sources": [
+      {
+        "section": "4.2 Training a Classifier",
+        "page": 21,
+        "type": "formula",
+        "label": ""
+      },
+      {
+        "section": "4.2 Training a Classifier",
+        "page": 21,
+        "type": "text",
+        "label": ""
+      }
+    ],
+    "best_dense": 0.782,
+    "gated": false,
+    "calculation": {
+      "tool": "odds_multiplier",
+      "args": {
+        "weight": 0.7,
+        "units": 1.0
+      },
+      "result": 2.0137527074704766
+    },
+    "error": null,
+    "status_ok": true,
+    "keywords_missing": [],
+    "sources_ok": true,
+    "passed": true,
+    "seconds": 2.85,
+    "rate_limit_waits": 0,
+    "llm_calls": 2,
+    "tokens": 2406
+  },
+  {
+    "id": 22,
+    "category": "calculation",
+    "mr_x": false,
+    "question": "What are the softmax probabilities for the scores 2.0, 1.0 and 0.1?",
+    "expected": "0.659, 0.242, 0.099 (4.3, p.22)",
+    "expected_status": "answered",
+    "status": "answered",
+    "answer": "For the scores 2.0, 1.0, and 0.1, the softmax probabilities are approximately 65.9%, 24.2%, and 9.9% (or 0.659, 0.242, and 0.099 respectively).\n\nWorking (computed in Python with the book's formula):\nsoftmax(s_i) = e^(s_i) / Σ_j e^(s_j)\ne^scores = e^2 = 7.3891, e^1 = 2.7183, e^0.1 = 1.1052\nsum = 11.2125\nprobabilities = 7.3891 / 11.2125 = 0.659 (65.9%), 2.7183 / 11.2125 = 0.242 (24.2%), 1.1052 / 11.2125 = 0.099 (9.9%)",
+    "sources": [
+      {
+        "section": "4.3 More Than Two Classes",
+        "page": 22,
+        "type": "formula",
+        "label": ""
+      },
+      {
+        "section": "4.3 More Than Two Classes",
+        "page": 22,
+        "type": "text",
+        "label": ""
+      }
+    ],
+    "best_dense": 0.757,
+    "gated": false,
+    "calculation": {
+      "tool": "softmax",
+      "args": {
+        "scores": [
+          2.0,
+          1.0,
+          0.1
+        ]
+      },
+      "result": [
+        0.6590011388859679,
+        0.2424329707047139,
+        0.09856589040931818
+      ]
+    },
+    "error": null,
+    "status_ok": true,
+    "keywords_missing": [],
+    "sources_ok": true,
+    "passed": true,
+    "seconds": 3.26,
+    "rate_limit_waits": 0,
+    "llm_calls": 2,
+    "tokens": 2854
+  },
+  {
+    "id": 23,
+    "category": "calculation",
+    "mr_x": false,
+    "question": "Gradient descent: the weight is 1.0, the learning rate is 0.1 and the gradient is 4. What is the new weight?",
+    "expected": "1.0 - 0.1x4 = 0.6 (2.3, p.13)",
+    "expected_status": "answered",
+    "status": "answered",
+    "answer": "Using the gradient descent formula (eq. 2.3.1), the new weight is 0.6.\n\nWorking (computed in Python with the book's formula):\nnew weight = old weight − learning rate × gradient   (eq. 2.3.1)\n= 1 − 0.1 × 4 = 1 − 0.4 = 0.6",
+    "sources": [
+      {
+        "section": "2.3 Optimisation",
+        "page": 13,
+        "type": "formula",
+        "label": ""
+      }
+    ],
+    "best_dense": 0.789,
+    "gated": false,
+    "calculation": {
+      "tool": "gradient_descent_step",
+      "args": {
+        "weight": 1.0,
+        "learning_rate": 0.1,
+        "gradient": 4.0
+      },
+      "result": 0.6
+    },
+    "error": null,
+    "status_ok": true,
+    "keywords_missing": [],
+    "sources_ok": true,
+    "passed": true,
+    "seconds": 3.26,
+    "rate_limit_waits": 0,
+    "llm_calls": 2,
+    "tokens": 2572
+  },
+  {
+    "id": 24,
+    "category": "not_in_book",
+    "mr_x": false,
+    "question": "Who wrote the paper \"Attention Is All You Need\"?",
+    "expected": "Not in the book; sources []",
+    "expected_status": "not_in_book",
+    "status": "not_in_book",
+    "answer": "I don't know — the book does not cover this.",
+    "sources": [],
+    "best_dense": 0.491,
+    "gated": true,
+    "calculation": null,
+    "error": null,
+    "status_ok": true,
+    "keywords_missing": [],
+    "sources_ok": true,
+    "passed": true,
+    "seconds": 0.03,
+    "rate_limit_waits": 0,
+    "llm_calls": 0,
+    "tokens": 0
+  },
+  {
+    "id": 25,
+    "category": "not_in_book",
+    "mr_x": false,
+    "question": "What is the default learning rate of XGBoost?",
+    "expected": "Not in the book (the book only names XGBoost); sources []",
+    "expected_status": "not_in_book",
+    "status": "not_in_book",
+    "answer": "I don't know — the book does not cover this.",
+    "sources": [],
+    "best_dense": 0.658,
+    "gated": false,
+    "calculation": null,
+    "error": null,
+    "status_ok": true,
+    "keywords_missing": [],
+    "sources_ok": true,
+    "passed": true,
+    "seconds": 1.64,
+    "rate_limit_waits": 0,
+    "llm_calls": 1,
+    "tokens": 1874
+  },
+  {
+    "id": 26,
+    "category": "not_in_book",
+    "mr_x": false,
+    "question": "How do I install PyTorch on Windows?",
+    "expected": "Not in the book; sources []",
+    "expected_status": "not_in_book",
+    "status": "not_in_book",
+    "answer": "I don't know — the book does not cover this.",
+    "sources": [],
+    "best_dense": 0.504,
+    "gated": true,
+    "calculation": null,
+    "error": null,
+    "status_ok": true,
+    "keywords_missing": [],
+    "sources_ok": true,
+    "passed": true,
+    "seconds": 0.05,
+    "rate_limit_waits": 0,
+    "llm_calls": 0,
+    "tokens": 0
+  },
+  {
+    "id": 27,
+    "category": "not_in_book",
+    "mr_x": false,
+    "question": "What is the capital of France?",
+    "expected": "Not in the book; sources []",
+    "expected_status": "not_in_book",
+    "status": "not_in_book",
+    "answer": "I don't know — the book does not cover this.",
+    "sources": [],
+    "best_dense": 0.441,
+    "gated": true,
+    "calculation": null,
+    "error": null,
+    "status_ok": true,
+    "keywords_missing": [],
+    "sources_ok": true,
+    "passed": true,
+    "seconds": 0.06,
+    "rate_limit_waits": 0,
+    "llm_calls": 0,
+    "tokens": 0
+  },
+  {
+    "id": 28,
+    "category": "not_in_book",
+    "mr_x": false,
+    "question": "Why does lasso never set any weight to exactly zero?",
+    "expected": "False premise: lasso drives many weights to exactly zero (feature selection) (3.5, p.18 / Table 3.5.1)",
+    "expected_status": "false_premise",
+    "status": "false_premise",
+    "answer": "It is not so; the book states the opposite. According to Table 3.5.1 and the text, lasso regression does set weights exactly to zero, whereas ridge regression and ordinary least squares do not.",
+    "sources": [
+      {
+        "section": "3.5 Regularisation",
+        "page": 17,
+        "type": "text",
+        "label": ""
+      },
+      {
+        "section": "3.5 Regularisation",
+        "page": 18,
+        "type": "text",
+        "label": ""
+      },
+      {
+        "section": "3.5 Regularisation",
+        "page": 18,
+        "type": "table",
+        "label": "Table 3.5.1"
+      }
+    ],
+    "best_dense": 0.802,
+    "gated": false,
+    "calculation": null,
+    "error": null,
+    "status_ok": true,
+    "keywords_missing": [
+      "feature selection | selects | many weights | some weights"
+    ],
+    "sources_ok": true,
+    "passed": false,
+    "seconds": 1.5,
+    "rate_limit_waits": 0,
+    "llm_calls": 1,
+    "tokens": 1783
+  },
+  {
+    "id": 29,
+    "category": "not_in_book",
+    "mr_x": false,
+    "question": "Since k-NN does not need feature scaling, which distance should I use?",
+    "expected": "False premise: k-NN needs feature scaling (6.1, p.30; Table 6.2.1, p.31)",
+    "expected_status": "false_premise",
+    "status": "false_premise",
+    "answer": "That is not so; k-NN does need feature scaling. According to Table 6.2.1, k-NN needs feature scaling (yes), whereas Naïve Bayes does not (no). Furthermore, the book states that distance-based methods like k-NN require scaling because without it, a feature measured in thousands would overwhelm one measured in single digits.",
+    "sources": [
+      {
+        "section": "6.1 k-Nearest Neighbours",
+        "page": 30,
+        "type": "text",
+        "label": ""
+      },
+      {
+        "section": "6.2 Naïve Bayes",
+        "page": 31,
+        "type": "table",
+        "label": "Table 6.2.1"
+      }
+    ],
+    "best_dense": 0.769,
+    "gated": false,
+    "calculation": null,
+    "error": null,
+    "status_ok": true,
+    "keywords_missing": [],
+    "sources_ok": true,
+    "passed": true,
+    "seconds": 1.99,
+    "rate_limit_waits": 0,
+    "llm_calls": 1,
+    "tokens": 1703
+  },
+  {
+    "id": 101,
+    "category": "heldout",
+    "mr_x": false,
+    "question": "Does k-means give each example a probability of belonging to each cluster?",
+    "expected": "No: k-means makes hard assignments (each example in exactly one cluster); mixture models give soft assignments (9.1-9.2, p.43-44)",
+    "expected_status": [
+      "answered",
+      "false_premise"
+    ],
+    "status": "false_premise",
+    "answer": "No, k-means does not give each example a probability of belonging to each cluster. Instead, k-means makes a hard assignment that places each example in exactly one cluster, whereas soft assignments that give each example a degree of membership (membership probabilities called responsibilities) are used by Gaussian mixture models.",
+    "sources": [
+      {
+        "section": "9.2 Gaussian Mixture Models",
+        "page": 44,
+        "type": "text",
+        "label": ""
+      }
+    ],
+    "best_dense": 0.779,
+    "gated": false,
+    "calculation": null,
+    "error": null,
+    "status_ok": true,
+    "keywords_missing": [],
+    "sources_ok": true,
+    "passed": true,
+    "seconds": 1.99,
+    "rate_limit_waits": 0,
+    "llm_calls": 1,
+    "tokens": 1455
+  },
+  {
+    "id": 102,
+    "category": "heldout",
+    "mr_x": false,
+    "question": "Does bagging mainly reduce bias?",
+    "expected": "No: bagging mainly reduces variance; boosting mainly reduces bias (Table 7.2.1, p.35)",
+    "expected_status": [
+      "answered",
+      "false_premise"
+    ],
+    "status": "false_premise",
+    "answer": "No, bagging does not mainly reduce bias. According to Table 7.2.1, bagging (or random forest) mainly reduces variance, whereas gradient boosting mainly reduces bias.",
+    "sources": [
+      {
+        "section": "7.2 Ensemble Methods",
+        "page": 35,
+        "type": "table",
+        "label": "Table 7.2.1"
+      }
+    ],
+    "best_dense": 0.712,
+    "gated": false,
+    "calculation": null,
+    "error": null,
+    "status_ok": true,
+    "keywords_missing": [],
+    "sources_ok": true,
+    "passed": true,
+    "seconds": 1.76,
+    "rate_limit_waits": 0,
+    "llm_calls": 1,
+    "tokens": 1983
+  },
+  {
+    "id": 103,
+    "category": "heldout",
+    "mr_x": false,
+    "question": "Does lasso set some weights to exactly zero?",
+    "expected": "Yes: lasso drives many weights to exactly zero (3.5, Table 3.5.1, p.18)",
+    "expected_status": "answered",
+    "status": "answered",
+    "answer": "Yes. According to Table 3.5.1 and the text, lasso sets weights exactly to zero (unlike ordinary least squares and ridge).",
+    "sources": [
+      {
+        "section": "3.5 Regularisation",
+        "page": 18,
+        "type": "text",
+        "label": ""
+      },
+      {
+        "section": "3.5 Regularisation",
+        "page": 18,
+        "type": "table",
+        "label": "Table 3.5.1"
+      }
+    ],
+    "best_dense": 0.833,
+    "gated": false,
+    "calculation": null,
+    "error": null,
+    "status_ok": true,
+    "keywords_missing": [],
+    "sources_ok": true,
+    "passed": true,
+    "seconds": 2.14,
+    "rate_limit_waits": 0,
+    "llm_calls": 1,
+    "tokens": 1758
+  },
+  {
+    "id": 104,
+    "category": "heldout",
+    "mr_x": false,
+    "question": "Is accuracy a good measure on imbalanced data?",
+    "expected": "No: accuracy is misleading when one class is much more common; use precision and recall (5.3, p.25-26)",
+    "expected_status": [
+      "answered",
+      "false_premise"
+    ],
+    "status": "answered",
+    "answer": "No, accuracy is misleading when one class is much more common than the other. According to the text, on imbalanced data you should always report precision, recall, F1, and AUC.",
+    "sources": [
+      {
+        "section": "5.3 Measuring Classification Performance",
+        "page": 25,
+        "type": "text",
+        "label": ""
+      },
+      {
+        "section": "5.3 Measuring Classification Performance",
+        "page": 26,
+        "type": "text",
+        "label": ""
+      },
+      {
+        "section": "5.5 Diagnosing Problems",
+        "page": 28,
+        "type": "text",
+        "label": ""
+      }
+    ],
+    "best_dense": 0.768,
+    "gated": false,
+    "calculation": null,
+    "error": null,
+    "status_ok": true,
+    "keywords_missing": [],
+    "sources_ok": true,
+    "passed": true,
+    "seconds": 1.63,
+    "rate_limit_waits": 0,
+    "llm_calls": 1,
+    "tokens": 1848
+  },
+  {
+    "id": 105,
+    "category": "heldout",
+    "mr_x": false,
+    "question": "Does a decision tree need feature scaling?",
+    "expected": "No (Table A.1.1, p.47)",
+    "expected_status": [
+      "answered",
+      "false_premise"
+    ],
+    "status": "answered",
+    "answer": "No. According to Table A.1.1, decision trees do not need scaling (Needs scaling = no).",
+    "sources": [
+      {
+        "section": "A.1 Algorithm Selection Guide",
+        "page": 47,
+        "type": "table",
+        "label": "Table A.1.1"
+      }
+    ],
+    "best_dense": 0.758,
+    "gated": false,
+    "calculation": null,
+    "error": null,
+    "status_ok": true,
+    "keywords_missing": [],
+    "sources_ok": true,
+    "passed": true,
+    "seconds": 1.62,
+    "rate_limit_waits": 0,
+    "llm_calls": 1,
+    "tokens": 2149
+  }
+]

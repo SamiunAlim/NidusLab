@@ -6,6 +6,11 @@ into JSON ({"tool": "house_price", "args": {...}}). The arguments are
 validated here, the result and a step-by-step working are computed in Python,
 and the answer prompt receives them as a trusted CALCULATION RESULT block.
 
+Arguments may only come from the question: every number is looked up in the
+question text (app/numbers_in_text.py) and dropped if it is not written there.
+If a required value is then missing, nothing is computed; the user is told
+which value is missing (MissingInput), without another LLM call.
+
 Each tool cites where its formula comes from (section, PDF page).
 Two formulas are not printed in the book and use the standard definition:
 softmax (p.22 describes it and gives a worked example, reproduced exactly by
@@ -16,15 +21,24 @@ precision and recall", i.e. 2PR / (P + R)).
 from __future__ import annotations
 
 import math
-import re
 from dataclasses import dataclass, field
 from typing import Callable
 
-from app.llm import LLMBadOutput, LLMRateLimited, chat_json
+from app.llm import LLMBadOutput, LLMNoAnswer, chat_json
+from app.numbers_in_text import QuestionNumbers, has_numbers
 
 
 class CalcError(ValueError):
     """Arguments are missing or invalid for the chosen tool."""
+
+
+class MissingArgs(CalcError):
+    """Required arguments that the question does not give (names as in Tool.ask)."""
+
+    def __init__(self, names: list[str], given: dict | None = None):
+        super().__init__("missing argument(s): " + ", ".join(names))
+        self.names = names
+        self.given = given or {}     # what the question did give
 
 
 def fmt(x: float, digits: int = 4) -> str:
@@ -122,7 +136,7 @@ def classification_metrics(tp: float, fp: float | None = None, fn: float | None 
         tn = total - tp - fp - fn
         lines.append(f"TN = total − TP − FP − FN = {fmt(total)} − {fmt(tp)} − {fmt(fp)} − {fmt(fn)} = {fmt(tn)}")
     if fp is None and fn is None:
-        raise CalcError("need fp or fn (or flagged / actual positive counts)")
+        raise MissingArgs(["fp|fn"])
     if any(v is not None and v < 0 for v in (tp, fp, fn, tn)):
         raise CalcError("counts cannot be negative")
 
@@ -180,26 +194,44 @@ class Tool:
     params: dict[str, str]          # name -> "number" | "probability" | "count" | "numbers", "?" = optional
     func: Callable
     sources: list[dict] = field(default_factory=list)
+    title: str = ""                 # "the book's <title>", used when a value is missing
+    # name -> (short name, unit, optional longer name), used when a value is missing
+    ask: dict[str, tuple] = field(default_factory=dict)
+    book_defaults: dict[str, str] = field(default_factory=dict)   # optional value taken from the book if not given
+
+    @property
+    def required(self) -> list[str]:
+        return [p for p, spec in self.params.items() if not spec.endswith("?")]
 
 
 TOOLS: dict[str, Tool] = {t.name: t for t in [
     Tool("house_price",
          "Book's fitted house-price model (worked example): price in thousand dollars from area in m² and age in years.",
          {"area_m2": "number", "age_years": "number"}, house_price,
-         [_src("3.2 Fitting by Least Squares", 16)]),
+         [_src("3.2 Fitting by Least Squares", 16)],
+         "house-price model",
+         {"area_m2": ("the area", " m²", "the area in m²"), "age_years": ("the age", " years", "the age in years")}),
     Tool("bayes_posterior",
          "Bayes' theorem / medical test example: fraction of positive test results that are true cases. "
          "prior = how common the condition is. The book's example test has sensitivity 0.95 and false positive rate 0.05; "
          "omit them to use those values.",
          {"prior": "probability", "sensitivity": "probability?", "false_positive_rate": "probability?"},
-         bayes_posterior, [_src("2.2 Probability and Uncertainty", 11)]),
+         bayes_posterior, [_src("2.2 Probability and Uncertainty", 11)],
+         "medical test example (Bayes' theorem)",
+         {"prior": ("how common the condition is", "", "how common the condition is (e.g. 10%)"),
+          "sensitivity": ("the sensitivity", ""), "false_positive_rate": ("the false positive rate", "")},
+         {"sensitivity": "sensitivity 0.95", "false_positive_rate": "false positive rate 0.05"}),
     Tool("sigmoid", "Sigmoid (logistic) function of a score z.",
-         {"z": "number"}, sigmoid, [_src("4.1 Logistic Regression", 20)]),
+         {"z": "number"}, sigmoid, [_src("4.1 Logistic Regression", 20)],
+         "sigmoid formula", {"z": ("the score z", "")}),
     Tool("odds_multiplier",
          "Logistic regression: factor by which the odds are multiplied when a feature with this weight rises by `units` (default 1).",
-         {"weight": "number", "units": "number?"}, odds_multiplier, [_src("4.2 Training a Classifier", 21)]),
+         {"weight": "number", "units": "number?"}, odds_multiplier, [_src("4.2 Training a Classifier", 21)],
+         "odds rule for logistic regression",
+         {"weight": ("the feature's weight", ""), "units": ("the change in the feature", "")}),
     Tool("softmax", "Softmax: convert a list of class scores into probabilities.",
-         {"scores": "numbers"}, softmax, [_src("4.3 More Than Two Classes", 22)]),
+         {"scores": "numbers"}, softmax, [_src("4.3 More Than Two Classes", 22)],
+         "softmax", {"scores": ("the class scores", "")}),
     Tool("classification_metrics",
          "Precision, recall, F1, accuracy, specificity from counts. Copy numbers from the question: tp = true positives "
          "(e.g. correctly flagged); fp, fn, tn if given; predicted_positive = number flagged/predicted positive; "
@@ -208,13 +240,25 @@ TOOLS: dict[str, Tool] = {t.name: t for t in [
           "predicted_positive": "count?", "actual_positive": "count?", "total": "count?"},
          classification_metrics,
          [_src("5.3 Measuring Classification Performance", 26),
-          {"section": "5.3 Measuring Classification Performance", "page": 26, "type": "table", "label": "Table 5.3.2"}]),
+          {"section": "5.3 Measuring Classification Performance", "page": 26, "type": "table", "label": "Table 5.3.2"}],
+         "classification measures",
+         {"tp": ("the true positives", "", "the true positives (positives found correctly)"),
+          "fp|fn": ("the false positives or false negatives", "",
+                    "the false positives or false negatives (or how many were flagged or are really positive)"),
+          "fp": ("the false positives", ""), "fn": ("the false negatives", ""), "tn": ("the true negatives", ""),
+          "predicted_positive": ("the number flagged as positive", ""),
+          "actual_positive": ("the number of real positives", ""), "total": ("the total number of examples", "")}),
     Tool("gradient_descent_step", "One gradient descent update of a weight.",
          {"weight": "number", "learning_rate": "number", "gradient": "number"},
-         gradient_descent_step, [_src("2.3 Optimisation", 13)]),
+         gradient_descent_step, [_src("2.3 Optimisation", 13)],
+         "gradient descent rule",
+         {"weight": ("the current weight", ""), "learning_rate": ("the learning rate", ""),
+          "gradient": ("the gradient", "")}),
     Tool("linear_prediction", "Linear model prediction: intercept plus weights times feature values (same order).",
          {"intercept": "number", "weights": "numbers", "values": "numbers"},
-         linear_prediction, [_src("3.1 The Linear Model", 15)]),
+         linear_prediction, [_src("3.1 The Linear Model", 15)],
+         "linear model",
+         {"intercept": ("the intercept", ""), "weights": ("the weights", ""), "values": ("the feature values", "")}),
 ]}
 
 
@@ -237,25 +281,35 @@ def _number(name: str, value, kind: str) -> float:
     return value
 
 
-def validate_args(tool: Tool, args: dict) -> dict:
-    """Check and convert the arguments the LLM extracted. Raises CalcError."""
+def validate_args(tool: Tool, args: dict, question: str | None = None) -> dict:
+    """Check and convert the arguments the LLM extracted.
+
+    With `question`, every number must be written in the question; a value the
+    LLM guessed, calculated or took from elsewhere counts as not given.
+    Raises MissingArgs if a required value is not given, CalcError if invalid.
+    """
     if not isinstance(args, dict):
         raise CalcError("args must be an object")
-    clean = {}
+    written = QuestionNumbers(question) if question is not None else None
+    clean, missing = {}, []
     for name, spec in tool.params.items():
-        optional = spec.endswith("?")
         kind = spec.rstrip("?")
         value = args.get(name)
-        if value is None:
-            if optional:
-                continue
-            raise CalcError(f"missing argument {name}")
-        if kind == "numbers":
+        if value is not None and written is not None:
+            items = value if isinstance(value, list) else [value]
+            if not written.take([_number(name, v, "number") for v in items], count=kind == "count"):
+                value = None
+        if value is None or value == []:
+            if not spec.endswith("?"):
+                missing.append(name)
+        elif kind == "numbers":
             if not isinstance(value, list):
                 raise CalcError(f"{name} must be a list of numbers")
             clean[name] = [_number(name, v, "number") for v in value]
         else:
             clean[name] = _number(name, value, kind)
+    if missing:
+        raise MissingArgs(missing, clean)
     return clean
 
 
@@ -281,20 +335,57 @@ class Calculation:
                 f"Working:\n{self.working}\nResult: {self.result_text()}")
 
 
-def run_tool(name: str, args: dict) -> Calculation:
+@dataclass
+class MissingInput:
+    """The question needs a book formula but does not give every value."""
+    tool: str
+    given: dict
+    missing: list[str]
+    message: str
+    sources: list[dict]
+
+
+def _join(items: list[str], word: str = "and") -> str:
+    if len(items) < 2:
+        return "".join(items)
+    return ", ".join(items[:-1]) + f" {word} {items[-1]}"
+
+
+def missing_input(tool: Tool, given: dict, missing: list[str]) -> MissingInput:
+    """Say what the formula needs, what the question gave and what is missing."""
+    def short(name: str) -> str:
+        return tool.ask[name][0]
+
+    def show(name: str) -> str:
+        v, unit = given[name], tool.ask[name][1]
+        return f"{short(name)} ({', '.join(map(fmt, v)) if isinstance(v, list) else fmt(v)}{unit})"
+
+    needed = [tool.ask[n][-1] if len(tool.ask[n]) == 3 else short(n)
+              for n in tool.required + [m for m in missing if m not in tool.params]]
+    src = tool.sources[0]
+    message = (f"To use the book's {tool.title} (section {src['section'].split()[0]}, p.{src['page']}) I need "
+               f"{'both ' if len(needed) == 2 else ''}{_join(needed)}. "
+               f"You gave {_join([show(n) for n in given])} but not {_join([short(n) for n in missing], 'or')}.")
+    return MissingInput(tool.name, given, missing, message, tool.sources[:1])
+
+
+def run_tool(name: str, args: dict, question: str | None = None) -> Calculation:
     """Validate and compute. Raises CalcError for unknown tools or bad args."""
     tool = TOOLS.get(name)
     if tool is None:
         raise CalcError(f"unknown tool {name}")
-    clean = validate_args(tool, args)
-    result, working = tool.func(**clean)
+    clean = validate_args(tool, args, question)
+    try:
+        result, working = tool.func(**clean)
+    except MissingArgs as exc:
+        exc.given = clean
+        raise
+    if assumed := [text for p, text in tool.book_defaults.items() if p not in clean]:
+        working += f"\nNot given in the question, so the book's value is used: {_join(assumed)}."
     return Calculation(name, clean, result, working, tool.sources)
 
 
 # ----------------------------------------------------------- tool selection
-
-# digits that are only part of a reference ("Table 3.5.1", "section 4.2") do not count
-_REF_RE = re.compile(r"\b(?:table|figure|fig\.?|equation|eq\.?|section|chapter|definition)\s*[A-Z]?\d+(?:\.\d+)*", re.I)
 
 PICKER_PROMPT = """You choose a calculator tool for a question about a machine learning textbook.
 You do NOT calculate anything. You only pick a tool and copy the numbers from the question into its arguments.
@@ -303,16 +394,12 @@ Tools (name: description; arguments, '?' = optional):
 {tools}
 
 Rules:
-- Pick a tool only if the question asks for a number that the tool computes, and the required numbers are in the question (or the tool description gives the book's default).
+- Pick a tool if the question asks for the number that the tool computes. The question may be short or incomplete: if it clearly asks for that number but leaves out a value, still pick the tool and set the missing argument to null.
 - Copy numbers exactly as written in the question; write percentages as fractions (10% -> 0.1). Do not do any arithmetic.
-- If no tool fits (e.g. a question about a decision tree, a figure or a table lookup), return {{"tool": null}}.
+- Never guess, assume or convert a value, and never use one number for two arguments. A value that is not written in the question is null.
+- If no tool fits (e.g. a question about a decision tree, a figure or a table lookup, or a question that asks for an explanation, a definition or the effect of a change), return {{"tool": null}}.
 
 Return only JSON: {{"tool": "<name>" or null, "args": {{...}}}}"""
-
-
-def has_numbers(question: str) -> bool:
-    """True if the question contains a number that is not just a table/figure/section reference."""
-    return bool(re.search(r"\d", _REF_RE.sub(" ", question)))
 
 
 def picker_prompt() -> str:
@@ -321,25 +408,28 @@ def picker_prompt() -> str:
     return PICKER_PROMPT.format(tools="\n".join(lines))
 
 
-def maybe_calculate(question: str, llm: Callable[[str, str], dict] = chat_json) -> Calculation | None:
-    """If the question needs a book formula, compute it in Python; else None.
+def maybe_calculate(question: str, llm: Callable[[str, str], dict] = chat_json
+                    ) -> Calculation | MissingInput | None:
+    """If the question needs a book formula, compute it in Python.
 
-    Rate-limit errors propagate (the API answers 503); any other failure of
-    this optional step just means "no calculation", and the normal answer
-    flow continues.
+    Returns a MissingInput if the question gives some but not all values, and
+    None if no formula is needed. Rate-limit and provider errors propagate (the
+    API answers 503 / 502); an unusable or empty reply in this optional step
+    just means "no calculation", and the normal answer flow continues.
     """
     if not has_numbers(question):
         return None
     try:
-        choice = llm(picker_prompt(), f"QUESTION: {question}")
-    except LLMRateLimited:
-        raise
-    except LLMBadOutput:
+        choice = llm(picker_prompt(), f"QUESTION from a reader of the machine learning textbook: {question}")
+    except (LLMBadOutput, LLMNoAnswer):
         return None
     name = choice.get("tool") if isinstance(choice, dict) else None
     if not name:
         return None
     try:
-        return run_tool(name, choice.get("args") or {})
+        return run_tool(name, choice.get("args") or {}, question)
+    except MissingArgs as exc:
+        # Nothing usable given: not really a calculation question, let the LLM answer from the book.
+        return missing_input(TOOLS[name], exc.given, exc.names) if exc.given else None
     except (CalcError, TypeError, OverflowError, ZeroDivisionError):
         return None

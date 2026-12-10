@@ -5,12 +5,19 @@ Flow:
   2. cheap gate: if even the best chunk is far from the question
      (dense cosine < GATE_THRESHOLD), answer "I don't know" without an LLM call
   3. calculator (app/calculator.py): if the question has numbers and needs a
-     book formula, compute it in Python and pass a CALCULATION RESULT block
+     book formula, compute it in Python and pass a CALCULATION RESULT block;
+     if a needed value is missing in the question, say which one (no LLM call)
   4. LLM call with the numbered chunks; it must return JSON
      {"status": "answered" | "not_in_book" | "false_premise",
       "answer": "...", "used_chunk_ids": ["c12", ...]}
   5. sources are built from OUR chunk metadata for used_chunk_ids, never from
      text the model writes, so section / page / label are always correct.
+  6. table/figure numbers in the answer TEXT must belong to the chunks the
+     answer uses (app/labels.py): a wrong one means one retry, then it is removed.
+
+End-of-chapter exercises are cut from the context (unless the question is about
+an exercise): they are questions, not facts, and the LLM used their numbers as
+if the user had given them.
 
 Gate threshold (measured with scripts/check_retrieval.py on eval/questions.json):
 not-in-book questions scored 0.44-0.66, real questions 0.711-0.87. The gate is
@@ -22,10 +29,12 @@ from __future__ import annotations
 
 import os
 import re
+from dataclasses import replace
 from typing import Callable
 
-from app.calculator import maybe_calculate
+from app.calculator import Calculation, MissingInput, maybe_calculate
 from app.chunking import Chunk
+from app.labels import labels_in, remove_unknown_labels, unknown_labels
 from app.llm import LLMBadOutput, LLMError, chat_json
 from app.retriever import Hit
 
@@ -44,10 +53,41 @@ Rules:
 5. Comparison tables: if the question asks whether one item has a property and the context contains a comparison table, answer yes/no AND name the item(s) in the same row that do have it, citing the table.
 Example (made-up names): table row 'Supports streaming | Method P: no | Method Q: no | Method R: yes'. Question: 'Does Method Q support streaming?' Good answer: 'No. According to the table, only Method R supports streaming; Method P and Method Q do not.'
 6. If a CALCULATION RESULT block is given, it was computed exactly in Python with the book's formula. State its final result in 1-2 sentences, quoting the numbers exactly; do not recompute or change them, and do not repeat the working (it is shown to the user automatically). The formula's source is added automatically, so in used_chunk_ids list only chunks that state this same formula, model or worked example; an empty list is fine.
-7. Be concise: 1-5 sentences, or a short list. Never give a bare one-word answer: always add the evidence from the book (the tree path, the table row and value, or the stated fact). If the question compares options, say what the book says about each. Mention the table or figure number when you use one.
+7. Be concise: 1-5 sentences, or a short list. Never give a bare one-word answer: always add the evidence from the book (the tree path, the table row and value, or the stated fact). If the question compares options, say what the book says about each. Mention the table or figure number when you use one, exactly as in "label=..." of the context. A section number is not a table number: never write "Table" or "Figure" with a number that is not a label in the context.
 8. used_chunk_ids: the ids of ONLY the chunks you actually used (e.g. ["c12"]). Never write chunk ids in the answer text itself.
+9. If the question asks for a computed result but leaves out a value that the model or formula needs, do not compute: name the missing value and the model or formula that needs it. Never fill in a value from a worked example, exercise, table or figure as if the user had given it.
 
 Return only a JSON object: {"status": "answered" | "not_in_book" | "false_premise", "answer": "...", "used_chunk_ids": ["..."]}"""
+
+
+# the exercises are always the last part of a chapter's last chunk
+_EXERCISES_RE = re.compile(r"(?:^|\n\n)Exercises\n\n.*", re.S)
+
+
+def without_exercises(hits: list[Hit], question: str) -> list[Hit]:
+    """Cut end-of-chapter exercises from the context; drop chunks that contain nothing else."""
+    if re.search(r"\bexercises?\b", question, re.I):
+        return hits
+    out = []
+    for h in hits:
+        text = _EXERCISES_RE.sub("", h.chunk.text)
+        if text.strip():
+            out.append(h if text == h.chunk.text else replace(h, chunk=replace(h.chunk, text=text)))
+    return out or hits
+
+
+def formula_hits(hits: list[Hit], calc: Calculation) -> list[Hit]:
+    """Only the chunks from the section and page where the formula is printed."""
+    places = {(s["section"], s["page"]) for s in calc.sources}
+    return [h for h in hits if (h.chunk.section, h.chunk.page) in places]
+
+
+def context_labels(hits: list[Hit]) -> set[str]:
+    """Table/figure labels in these chunks: their own labels and labels named in their texts."""
+    labels = {h.chunk.label for h in hits if h.chunk.label}
+    for h in hits:
+        labels.update(labels_in(h.chunk.text))
+    return labels
 
 
 def format_context(hits: list[Hit]) -> str:
@@ -100,8 +140,21 @@ def clean_answer(text: str) -> str:
     return re.sub(r"[ \t]{2,}", " ", text).strip()
 
 
-def _check_reply(data: dict, allowed_ids: set[str], ids_required: bool = True) -> str | None:
+def _allowed_labels(status: str, question: str, hits: list[Hit], calc: Calculation | None) -> set[str]:
+    """Labels the answer may name: those in `hits`; for a calculation only those
+    of the formula's own source ("the house-price model from Table 1.2.1" names a
+    real table, but the model is not from it). A false_premise answer may repeat
+    a label from the question ("there is no Table 9.9.9 in the book")."""
+    if calc:
+        allowed = context_labels(formula_hits(hits, calc)) | {s["label"] for s in calc.sources if s["label"]}
+    else:
+        allowed = context_labels(hits)
+    return allowed | (set(labels_in(question)) if status == "false_premise" else set())
+
+
+def _check_reply(data: dict, question: str, hits: list[Hit], calc: Calculation | None = None) -> str | None:
     """Return a problem description, or None if the reply is usable."""
+    allowed_ids = {h.chunk.id for h in hits}
     if data.get("status") not in STATUSES:
         return f"status must be one of {sorted(STATUSES)}"
     if not isinstance(data.get("answer"), str) or not data["answer"].strip():
@@ -113,16 +166,23 @@ def _check_reply(data: dict, allowed_ids: set[str], ids_required: bool = True) -
     unknown = [i for i in ids if i not in allowed_ids]
     if unknown:
         return f"used_chunk_ids {unknown} are not in the context; use only ids shown in the context"
-    if ids_required and data["status"] != "not_in_book" and not ids:
+    if calc is None and data["status"] != "not_in_book" and not ids:
         return "used_chunk_ids must name the chunks you used"
+    if data["status"] != "not_in_book":
+        used = [h for h in hits if h.chunk.id in ids]
+        if wrong := unknown_labels(data["answer"], _allowed_labels(
+                data["status"], question, hits if calc else used, calc)):
+            return (f"the answer names {', '.join(wrong)}, which does not belong to the source of this answer; "
+                    "name a table or figure only if its chunk states this fact and its id is in used_chunk_ids, "
+                    "otherwise name none")
     return None
 
 
-def ask_llm(question: str, hits: list[Hit], calculation: str | None = None,
+def ask_llm(question: str, hits: list[Hit], calc: Calculation | None = None,
             llm: Callable[[str, str], dict] = chat_json) -> dict:
     """Call the LLM; on bad JSON or a bad reply, retry once with the problem stated."""
     allowed = {h.chunk.id for h in hits}
-    user = build_user_prompt(question, hits, calculation)
+    user = build_user_prompt(question, hits, calc.block() if calc else None)
     problem = None
     data: dict | None = None
     for _ in range(2):
@@ -132,7 +192,7 @@ def ask_llm(question: str, hits: list[Hit], calculation: str | None = None,
         except LLMBadOutput as exc:
             data, problem = None, str(exc)
             continue
-        problem = _check_reply(data, allowed, ids_required=calculation is None)
+        problem = _check_reply(data, question, hits, calc)
         if problem is None:
             return data
     if data is None:
@@ -141,9 +201,10 @@ def ask_llm(question: str, hits: list[Hit], calculation: str | None = None,
     status = data.get("status") if data.get("status") in STATUSES else "answered"
     ids = [i for i in data.get("used_chunk_ids", []) or [] if i in allowed] if isinstance(
         data.get("used_chunk_ids"), list) else []
-    if status != "not_in_book" and not ids and calculation is None:
+    if status != "not_in_book" and not ids and calc is None:
         ids = [hits[0].chunk.id]  # fall back to the best retrieved chunk
-    return {"status": status, "answer": str(data.get("answer") or ""), "used_chunk_ids": ids}
+    answer = remove_unknown_labels(str(data.get("answer") or ""), _allowed_labels(status, question, hits, calc))
+    return {"status": status, "answer": answer, "used_chunk_ids": ids}
 
 
 def answer_question(question: str, retriever, llm: Callable[[str, str], dict] = chat_json) -> dict:
@@ -159,12 +220,16 @@ def answer_question(question: str, retriever, llm: Callable[[str, str], dict] = 
                 "used_chunk_ids": [], "gated": True}
 
     calc = maybe_calculate(question, llm)
-    reply = ask_llm(question, result.hits, calc.block() if calc else None, llm)
+    if isinstance(calc, MissingInput):
+        return {**base, "status": "missing_input", "answer": calc.message, "sources": calc.sources,
+                "used_chunk_ids": [], "gated": False}
+    hits = without_exercises(result.hits, question)
+    reply = ask_llm(question, hits, calc, llm)
     if reply["status"] == "not_in_book":
         return {**base, "status": "not_in_book", "answer": IDK_ANSWER, "sources": [],
                 "used_chunk_ids": [], "gated": False}
 
-    by_id = {h.chunk.id: h.chunk for h in result.hits}
+    by_id = {h.chunk.id: h.chunk for h in hits}
     used = [by_id[i] for i in reply["used_chunk_ids"]]
     answer = clean_answer(reply["answer"])
     extra = []
@@ -173,9 +238,9 @@ def answer_question(question: str, retriever, llm: Callable[[str, str], dict] = 
         answer += f"\n\nWorking (computed in Python with the book's formula):\n{calc.working}"
         extra = calc.sources
         # The LLM tends to add loosely related chunks here ("gradient boosting"
-        # for a gradient-descent step); keep only chunks on the formula's page.
-        formula_pages = {s["page"] for s in calc.sources}
-        used = [c for c in used if c.page in formula_pages]
+        # for a gradient-descent step); keep only chunks from the formula's place.
+        formula_ids = {h.chunk.id for h in formula_hits(hits, calc)}
+        used = [c for c in used if c.id in formula_ids]
         base["calculation"] = {"tool": calc.tool, "args": calc.args, "result": calc.result}
     sources = dedupe_sources(extra + [source_of(c) for c in used])
     return {**base, "status": reply["status"], "answer": answer, "sources": sources,
