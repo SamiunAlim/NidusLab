@@ -1,7 +1,5 @@
 # How I used AI tools
 
-> Draft. Sections marked **TODO (Samiun)** must be written in my own words.
-
 ## Tools and what they did
 
 | Tool | What it did |
@@ -9,7 +7,7 @@
 | **Claude (claude.ai chat)** | Explained the book and the task to me in Bangla, helped me plan the work, and wrote steps 1–2: `app/pdf_extract.py` (structured extraction) and the figure cropping script. Acted as the **vision model**: it wrote the 18 figure descriptions in `data/figure_descriptions.json` from the cropped PNGs. |
 | **Claude Code (VS Code)** | Wrote steps 3–8 from my prompt: chunking, embeddings + FAISS + TF-IDF retrieval, LLM answering, calculator, FastAPI app, web page, tests, evaluation script and the first drafts of these documents. It explained every step to me in Bangla and reviewed the figure descriptions. I ran the code, tested the API in the browser and with curl, decided what to change, and made the git commits and pushes myself. |
 | **Groq `openai/gpt-oss-120b`** | The LLM *inside* the chatbot (answering and choosing calculator tools) for runs 1–4. |
-| **Gemini `gemini-2.5-flash`** | The same role for the final evaluation (run 5), after Groq's free daily limit was reached. |
+| **Gemini `gemini-2.5-flash`** | The same role for runs 5–7, after Groq's free daily limit was reached. Run 7 is the final evaluation. In runs 6 and 7 Google's replies named `gemini-3.5-flash-lite` as the model that really answered (not recorded for run 5). |
 
 ## AI mistakes and how they were found
 
@@ -72,6 +70,25 @@ Each mistake says which tool made it and how it was found.
 13. **Gemini's thinking tokens are not counted (Claude Code).** The token
     counter reads only prompt and answer tokens. Found while writing the test
     report; reported as a limitation, not fixed.
+
+I found the next three by testing the chatbot by hand in the web page after
+run 5. The 34 test questions had not shown them. Details are in
+[TEST_REPORT.md](TEST_REPORT.md), "Bugs found by manual testing on localhost".
+
+14. **A missing number was filled in from the book (pipeline by Claude Code,
+    answer by Gemini).** "House-price model:70m^2" gives no age, but the
+    chatbot answered 179.5 thousand dollars, using the 5 years from an exercise
+    in the book. Now Python accepts only numbers written in the question, and
+    the chatbot says which value is missing.
+15. **"6 years old price?" returned a raw 502 error (Claude Code).** Gemini's
+    content filter blocked the question, because the prompt did not say that it
+    was about a textbook. The prompt now says so, and if a reply is still
+    blocked, the user sees a polite sentence instead of the raw error.
+16. **A table that does not exist (answer by Gemini, not checked by Claude
+    Code's code).** An answer named "Table 3.2", which is not in the book. Every
+    table and figure number in an answer is now checked against its sources.
+    The first version of this check was too weak: run 6 still named a wrong
+    table, so it was made stricter before run 7.
 
 ## An AI idea I did not accept
 
